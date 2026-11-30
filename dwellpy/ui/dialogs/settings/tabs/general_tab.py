@@ -1,11 +1,10 @@
 """General tab for settings dialog."""
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QCheckBox, QRadioButton, QButtonGroup, QComboBox
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QCheckBox, QComboBox
 from PyQt6.QtCore import Qt
-from dwellpy.config.constants import Colors, Fonts, BORDER_RADIUS
+from dwellpy.config.constants import Colors, BORDER_RADIUS
 from dwellpy.ui.dialogs.settings.components.ui_components import (
-    create_section_header, get_checkbox_style, get_radio_style, 
-    get_label_style, get_small_label_style
+    create_section_header, get_checkbox_style, get_small_label_style
 )
 import os
 
@@ -75,7 +74,7 @@ class GeneralTab:
         # Warning for non-Windows systems
         if os.name != 'nt':
             warning_label = QLabel(" (May require manual setup on macOS/Linux)")
-            warning_label.setStyleSheet(f"color: #999999;")
+            warning_label.setStyleSheet("color: #999999;")
             auto_start_layout.addWidget(warning_label)
 
         layout.addWidget(auto_start_frame)

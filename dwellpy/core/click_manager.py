@@ -1,6 +1,5 @@
 import time
 from pynput.mouse import Button, Controller
-import sys
 
 from ..utils.coordinate_manager import get_cursor_position_tuple
 
@@ -59,7 +58,7 @@ class ClickManager:
                 
             return True
             
-        except Exception as e:
+        except Exception:
             return False
 
     def perform_right_click(self, position=None):
@@ -76,7 +75,7 @@ class ClickManager:
             
             self.last_click_time = time.time()
             return True
-        except Exception as e:
+        except Exception:
             return False
 
     def perform_double_click(self, position=None):
@@ -93,7 +92,7 @@ class ClickManager:
             
             self.last_click_time = time.time()
             return True
-        except Exception as e:
+        except Exception:
             return False
 
     def perform_middle_click(self, position=None):
@@ -110,7 +109,7 @@ class ClickManager:
             
             self.last_click_time = time.time()
             return True
-        except Exception as e:
+        except Exception:
             return False
 
     def mouse_down(self):
@@ -125,7 +124,7 @@ class ClickManager:
             
             self.last_click_time = time.time()
             return True
-        except Exception as e:
+        except Exception:
             return False
 
     def mouse_up(self):
@@ -139,7 +138,7 @@ class ClickManager:
             self._show_feedback('drag_up')
 
             return True
-        except Exception as e:
+        except Exception:
             return False
 
     def release_if_held(self):

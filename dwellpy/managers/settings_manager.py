@@ -4,14 +4,12 @@ import json
 import os
 import logging
 from typing import Any, Dict, Optional
-from PyQt6.QtGui import QGuiApplication
 
 from ..config.constants import (
 	DEFAULT_SETTINGS, SETTINGS_FILENAME,
 	MIN_MOVE_LIMIT, MAX_MOVE_LIMIT,
 	MIN_DWELL_TIME, MAX_DWELL_TIME,
 	MIN_TRANSPARENCY, MAX_TRANSPARENCY,
-	EXPANSION_DIRECTIONS,
 	WIDGET_APPEARANCE_DELAY_MIN, WIDGET_APPEARANCE_DELAY_MAX,
 	WIDGET_UNLOCK_THRESHOLD_MIN, WIDGET_UNLOCK_THRESHOLD_MAX,
 	MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX
@@ -435,7 +433,6 @@ class SettingsManager:
 		Returns:
 			Tuple of (success: bool, error_message: str). error_message is empty on success.
 		"""
-		import os
 		import platform
 		if platform.system() == 'Linux':
 			return self._apply_linux_autostart(enabled)
@@ -838,7 +835,6 @@ Keywords=accessibility;dwell;click;motor;disability;
 			threshold: Distance in pixels cursor must move from widget before it starts following again
 		"""
 		# Import constants for validation
-		from ..config.constants import WIDGET_UNLOCK_THRESHOLD_MIN, WIDGET_UNLOCK_THRESHOLD_MAX
 		
 		# Clamp threshold between min and max values
 		clamped_threshold = max(WIDGET_UNLOCK_THRESHOLD_MIN, min(WIDGET_UNLOCK_THRESHOLD_MAX, threshold))

@@ -8,14 +8,13 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 # Set DPI awareness as early as possible for Windows multi-monitor support
-from .bootstrap import setup_dpi_awareness, create_linux_desktop_file, setup_signal_handlers
+from .bootstrap import create_linux_desktop_file, setup_signal_handlers
 
 # Now import PyQt and other modules
 from PyQt6.QtWidgets import QApplication
-import logging
 
 # Import application components
-from .__init__ import __version__, __title__, __description__, __author__
+from .__init__ import __version__
 from .utils.logging_config import (
     setup_logging, 
     get_logger, 

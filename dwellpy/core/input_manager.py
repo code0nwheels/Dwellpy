@@ -1,10 +1,8 @@
 """Input manager for the Dwellpy application."""
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal, QThread
-from PyQt6.QtWidgets import QApplication
-from PyQt6.QtGui import QCursor
 from pynput.mouse import Controller
-from ..utils.coordinate_manager import get_cursor_position, get_cursor_position_tuple
+from ..utils.coordinate_manager import get_cursor_position_tuple
 import time
 
 class InputWorker(QObject):

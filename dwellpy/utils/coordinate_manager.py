@@ -8,8 +8,7 @@ regardless of DPI scaling, multi-monitor setups, or platform differences.
 from PyQt6.QtCore import QPoint, QRect
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QCursor, QScreen
-from typing import Optional, Tuple, Union
-import sys
+from typing import Optional, Tuple
 
 
 class CoordinateManager:

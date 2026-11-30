@@ -45,7 +45,7 @@ def get_application_directory() -> str:
             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             
         return base_dir
-    except Exception as e:
+    except Exception:
         return os.getcwd()  # Fallback to current directory
 
 

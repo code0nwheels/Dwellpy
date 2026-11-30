@@ -1,10 +1,9 @@
 """Click feedback widget for visual click indication."""
 
 import sys
-import time
 from PyQt6.QtWidgets import QWidget, QApplication
-from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty, QRect, QPoint
-from PyQt6.QtGui import QPainter, QColor, QPen, QBrush, QCursor
+from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty
+from PyQt6.QtGui import QPainter, QColor, QPen, QBrush
 
 try:
     from ..config.constants import Colors
@@ -280,7 +279,7 @@ class ClickFeedbackManager:
             if self.settings_manager:
                 self.feedback_widget.set_settings_manager(self.settings_manager)
                 
-        except Exception as e:
+        except Exception:
             # If widget creation fails, feedback will be disabled
             self.feedback_widget = None
             
@@ -300,7 +299,7 @@ class ClickFeedbackManager:
         if self.feedback_widget is not None:
             try:
                 self.feedback_widget.show_click_feedback(position, click_type)
-            except Exception as e:
+            except Exception:
                 # If showing feedback fails, silently ignore to avoid disrupting the app
                 pass
                 

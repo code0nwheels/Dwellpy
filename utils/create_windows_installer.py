@@ -4,7 +4,6 @@ Windows NSIS Installer Creator for Dwellpy
 Creates a professional Windows installer with shortcuts and uninstaller.
 """
 
-import os
 import sys
 import subprocess
 import shutil

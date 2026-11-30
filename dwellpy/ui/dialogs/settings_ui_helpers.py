@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QFrame, QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QColorDialog
+from PyQt6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QColorDialog
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QColor
 

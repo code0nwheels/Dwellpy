@@ -1,10 +1,9 @@
 """UI components for settings dialog."""
 
-from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, 
-                           QPushButton, QSlider, QCheckBox, QFrame, QComboBox, QColorDialog, QRadioButton, QButtonGroup, QWidget)
+from PyQt6.QtWidgets import (QVBoxLayout, QLabel, 
+                           QPushButton, QWidget)
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QColor, QIcon
-import os
+from PyQt6.QtGui import QFont, QColor
 
 try:
     from dwellpy.config.constants import Colors, BORDER_RADIUS, Fonts, MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX
@@ -160,7 +159,6 @@ def create_color_button(text, color, callback):
     button.clicked.connect(callback)
     
     # Determine text color based on background brightness for better contrast
-    from PyQt6.QtGui import QColor
     bg_color = QColor(color)
     brightness = (bg_color.red() * 299 + bg_color.green() * 587 + bg_color.blue() * 114) / 1000
     
@@ -195,7 +193,6 @@ def create_color_button(text, color, callback):
 def update_color_button_style(button, color):
     """Update color button style with improved text readability."""
     # Determine text color based on background brightness for better contrast
-    from PyQt6.QtGui import QColor
     bg_color = QColor(color)
     brightness = (bg_color.red() * 299 + bg_color.green() * 587 + bg_color.blue() * 114) / 1000
     

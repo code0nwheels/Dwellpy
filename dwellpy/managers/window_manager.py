@@ -1,7 +1,6 @@
 """Window management for the Dwellpy application."""
 
 from PyQt6.QtCore import QPoint
-from PyQt6.QtWidgets import QMainWindow
 from utils import center_window
 
 class WindowManager:

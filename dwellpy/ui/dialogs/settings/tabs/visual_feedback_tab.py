@@ -1,11 +1,11 @@
 """Visual Feedback tab for settings dialog."""
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QSlider, QCheckBox, QPushButton, QGridLayout
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QSlider, QCheckBox
 from PyQt6.QtCore import Qt
-from dwellpy.config.constants import Colors, Fonts, BORDER_RADIUS
+from dwellpy.config.constants import Colors
 from dwellpy.ui.dialogs.settings.components.ui_components import (
     create_section_header, create_adjustment_button, get_slider_style, get_checkbox_style,
-    get_label_style, get_small_label_style, create_color_button, format_percentage_display
+    get_small_label_style, create_color_button, format_percentage_display
 )
 
 

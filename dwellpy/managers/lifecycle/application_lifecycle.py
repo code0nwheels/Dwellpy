@@ -4,14 +4,12 @@
 import sys
 import os
 import logging
-from typing import Optional
 
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QIcon
 
 from ...utils.helpers import get_asset_path
-from ...utils.logging_config import log_application_start, log_application_shutdown
-from ...config.constants import APP_NAME
+from ...utils.logging_config import log_application_shutdown
 
 
 class ApplicationLifecycle:

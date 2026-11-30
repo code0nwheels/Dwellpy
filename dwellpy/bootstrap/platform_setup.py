@@ -5,7 +5,6 @@ import sys
 import os
 import signal
 from pathlib import Path
-from typing import Optional
 
 from ..utils.helpers import get_asset_path
 

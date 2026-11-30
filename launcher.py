@@ -31,13 +31,13 @@ def main():
         # Run the application
         dwellpy_main()
         
-    except ImportError as e:
+    except ImportError:
         import traceback
         traceback.print_exc()
         input("Press Enter to exit...")
         sys.exit(1)
         
-    except Exception as e:
+    except Exception:
         import traceback
         traceback.print_exc()
         input("Press Enter to exit...")

@@ -1,7 +1,7 @@
 """UI management for the Dwell Clicker application."""
 
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QPushButton, 
-                           QHBoxLayout, QVBoxLayout, QFrame)
+                           QHBoxLayout)
 from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QIcon
 from .scroll_widget import ScrollWidget
@@ -1470,7 +1470,7 @@ class DwellClickerUI:
             # Process any pending Qt events to ensure proper state updates
             QCoreApplication.processEvents()
             
-        except Exception as e:
+        except Exception:
             # If there's any error, just clear the hover state
             self.button_manager.clear_hover()
     

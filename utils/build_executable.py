@@ -415,12 +415,12 @@ def test_executable():
             actual_exe = exe_path / 'Contents' / 'MacOS' / 'Dwellpy'
             if actual_exe.exists():
                 print(f"   App bundle size: {sum(f.stat().st_size for f in exe_path.rglob('*') if f.is_file()) / 1024 / 1024:.1f} MB")
-                print(f"   You can test it by running:")
+                print("   You can test it by running:")
                 print(f"      open {exe_path.absolute()}")
-                print(f"   or directly:")
+                print("   or directly:")
                 print(f"      {actual_exe.absolute()}")
             else:
-                print(f"   ERROR: App bundle structure incomplete!")
+                print("   ERROR: App bundle structure incomplete!")
                 return False
         else:
             print(f"   Size: {exe_path.stat().st_size / 1024 / 1024:.1f} MB")
@@ -594,7 +594,7 @@ def main():
     
     print("\n" + "=" * 40)
     print("SUCCESS: Build completed successfully!")
-    print(f"\nYour executable is in: dist/")
+    print("\nYour executable is in: dist/")
     print("See BUILD_INFO.md for distribution instructions")
     
     #if is_windows():

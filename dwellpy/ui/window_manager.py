@@ -1,7 +1,5 @@
 """Window management for the Dwellpy application."""
 
-from PyQt6.QtCore import QPoint
-from PyQt6.QtWidgets import QMainWindow
 
 # Updated imports for new structure
 try:

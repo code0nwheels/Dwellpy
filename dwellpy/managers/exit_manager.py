@@ -5,7 +5,6 @@ import sys
 import signal
 import psutil
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt
 
 # Import the ExitDialog class
 from ..ui.dialogs.exit_dialog import ExitDialog
@@ -56,7 +55,7 @@ class ExitManager:
             else:
                 os.kill(current_pid, signal.SIGKILL)
                 
-        except Exception as e:
+        except Exception:
             # Last resort - force exit
             os._exit(1)
     

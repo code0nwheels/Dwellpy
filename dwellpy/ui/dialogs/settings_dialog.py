@@ -3,7 +3,7 @@
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
                            QPushButton, QFrame, QTabWidget, QWidget)
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtGui import QIcon
 import os
 
 try:
@@ -242,7 +242,7 @@ class SettingsDialog(QDialog):
     
     def create_widgets_tab(self):
         """Create a combined widgets tab with scroll and menu settings."""
-        from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame, QLabel, QHBoxLayout, QSlider, QCheckBox
+        from PyQt6.QtWidgets import QVBoxLayout, QFrame, QHBoxLayout, QSlider, QCheckBox
         from PyQt6.QtCore import Qt
         from dwellpy.ui.dialogs.settings.components.ui_components import (
             create_section_header, create_adjustment_button, get_slider_style, get_checkbox_style, get_small_label_style
@@ -541,7 +541,7 @@ class SettingsDialog(QDialog):
     
     def create_behavior_tab(self):
         """Create a combined behavior tab with core dwell settings and general behavior."""
-        from PyQt6.QtWidgets import QWidget, QVBoxLayout, QFrame
+        from PyQt6.QtWidgets import QVBoxLayout, QFrame
         
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -587,7 +587,6 @@ class SettingsDialog(QDialog):
     
     def create_section_header(self, title, description):
         """Create a section header for the widgets tab."""
-        from PyQt6.QtWidgets import QLabel
         from dwellpy.ui.dialogs.settings.components.ui_components import create_section_header
         return create_section_header(title, description)
     

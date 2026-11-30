@@ -1,11 +1,11 @@
 """Floating menu widget for Dwellpy."""
 
 from PyQt6.QtWidgets import QWidget, QApplication
-from PyQt6.QtCore import Qt, QPoint, QPointF, QTimer, pyqtSignal, QRect, QSize
-from PyQt6.QtGui import QPainter, QColor, QBrush, QPen, QPolygonF, QCursor, QFont, QPixmap
+from PyQt6.QtCore import Qt, QPoint, QTimer, pyqtSignal, QRect
+from PyQt6.QtGui import QPainter, QPixmap
 from pynput.mouse import Controller as MouseController
 from .components.menu_drawing import MenuDrawingManager
-from ..utils.coordinate_manager import get_cursor_position, get_screen_at_cursor, get_dpi_scale_at_cursor
+from ..utils.coordinate_manager import get_cursor_position, get_screen_at_cursor
 import math
 import sys
 import time
