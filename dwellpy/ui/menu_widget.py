@@ -1,57 +1,22 @@
 """Floating menu widget for Dwellpy."""
 
-from PyQt6.QtWidgets import QWidget, QApplication
 from PyQt6.QtCore import Qt, QPoint, QTimer, pyqtSignal, QRect
 from PyQt6.QtGui import QPainter, QPixmap
 from pynput.mouse import Controller as MouseController
+from .components.floating_widget import FloatingWidgetBase
 from .components.menu_drawing import MenuDrawingManager
-from ..utils.coordinate_manager import get_cursor_position, get_screen_at_cursor
+import logging
 import math
 import sys
 import time
 
-try:
-    from ..config.constants import Colors, BUTTON_IDS, WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING
-    from ..utils.helpers import get_asset_path
-    from ..utils.platform import ensure_windows_dpi_awareness
-except ImportError:
-    # Fallback if constants not available
-    class Colors:
-        DARK_BG = "#1e1e1e"
-        BLUE_ACCENT = "#0078d7"
-        TEXT_COLOR = "#ffffff"
-        GREEN_ACCENT = "#2ecc71"
-        RED_ACCENT = "#e74c3c"
-    
-    def get_asset_path(asset_name):
-        """Fallback get_asset_path function"""
-        import os
-        return os.path.join(os.path.dirname(__file__), '..', 'assets', 'icons', asset_name)
-    
-    BUTTON_IDS = {
-        'LEFT': 'LEFT',
-        'DOUBLE': 'DOUBLE', 
-        'DRAG': 'DRAG',
-        'RIGHT': 'RIGHT',
-        'SETUP': 'SETUP'
-    }
-    
-    ICON_MAPPING = {
-        "LEFT": "left.png",
-        "DOUBLE": "double.png",
-        "DRAG": "drag.png",
-        "RIGHT": "right.png",
-        "SETUP": "setup.png",
-        "ON_OFF": "off.png"
-    }
+from ..config.constants import Colors, WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING
+from ..utils.helpers import get_asset_path
 
-    def ensure_windows_dpi_awareness():
-        pass
-
-ensure_windows_dpi_awareness()
+logger = logging.getLogger(__name__)
 
 
-class MenuWidget(QWidget):
+class MenuWidget(FloatingWidgetBase):
     """
     A floating widget that follows the cursor and provides menu functionality.
     Shows a hamburger icon at a safe distance from cursor, expands in a circle when hovered.
@@ -205,30 +170,7 @@ class MenuWidget(QWidget):
         else:
             self.drawing_manager.draw_expanded_menu(painter)
 
-    def _get_qt_cursor_position(self):
-        """Get cursor position using the coordinate manager for DPI-aware positioning."""
-        try:
-            return get_cursor_position()
-        except:
-            # Fallback to pynput if coordinate manager fails
-            pos = self.mouse.position
-            return QPoint(int(pos[0]), int(pos[1]))
     
-    def _get_screen_geometry(self):
-        """Get the screen geometry that contains the current cursor position."""
-        try:
-            screen = get_screen_at_cursor()
-            if screen:
-                return screen.geometry()
-            
-            # Fallback to QApplication if coordinate manager fails
-            app = QApplication.instance()
-            if app:
-                return app.primaryScreen().geometry()
-            return None
-            
-        except Exception:
-            return None
     
     def set_coordinated_position(self, position):
         """Set widget position using coordinated positioning (for multi-widget layouts)."""
@@ -259,7 +201,7 @@ class MenuWidget(QWidget):
         cursor_x, cursor_y = qt_cursor_pos.x(), qt_cursor_pos.y()
         
         # Track cursor velocity for hover detection
-        current_time = time.time()
+        current_time = time.monotonic()
         if self.last_cursor_pos is not None:
             dx = cursor_x - self.last_cursor_pos[0]
             dy = cursor_y - self.last_cursor_pos[1]
@@ -298,7 +240,7 @@ class MenuWidget(QWidget):
         if not self.is_locked:
             if distance_to_widget < self.lock_threshold:
                 self.is_locked = True
-                self.last_lock_time = time.time()
+                self.last_lock_time = time.monotonic()
                 return
             
             # Position widget so hamburger icon is centered under cursor
@@ -320,19 +262,19 @@ class MenuWidget(QWidget):
             if off_screen_info['off_screen']:
                 # Off-screen - adjust position to be within bounds
                 adjusted_pos = self._adjust_position_for_screen_bounds(QPoint(new_x, new_y), self.size())
-                self.last_move_time = time.time()
+                self.last_move_time = time.monotonic()
                 self.last_widget_pos = (adjusted_pos.x(), adjusted_pos.y())
                 
                 self.move(adjusted_pos.x(), adjusted_pos.y())
             else:
-                self.last_move_time = time.time()
+                self.last_move_time = time.monotonic()
                 self.last_widget_pos = (new_x, new_y)
                 
                 self.move(new_x, new_y)
         else:
             # Widget is locked - check if cursor moved far enough to unlock
             # Also check if we've been locked too long (safety mechanism)
-            current_time = time.time()
+            current_time = time.monotonic()
             should_unlock = (distance_to_widget > self.unlock_threshold or 
                            (current_time - self.last_lock_time) > self.max_lock_duration)
             
@@ -349,12 +291,12 @@ class MenuWidget(QWidget):
                 if off_screen_info['off_screen']:
                     # Off-screen - adjust position to be within bounds
                     adjusted_pos = self._adjust_position_for_screen_bounds(QPoint(new_x, new_y), self.size())
-                    self.last_move_time = time.time()
+                    self.last_move_time = time.monotonic()
                     self.last_widget_pos = (adjusted_pos.x(), adjusted_pos.y())
                     
                     self.move(adjusted_pos.x(), adjusted_pos.y())
                 else:
-                    self.last_move_time = time.time()
+                    self.last_move_time = time.monotonic()
                     self.last_widget_pos = (new_x, new_y)
                     
                     self.move(new_x, new_y)
@@ -365,7 +307,7 @@ class MenuWidget(QWidget):
             return None
         
         # Don't check hover immediately after moving
-        current_time = time.time()
+        current_time = time.monotonic()
         if current_time - self.last_move_time < self.movement_cooldown:
             return None
         
@@ -465,11 +407,11 @@ class MenuWidget(QWidget):
                     
                     # Update last widget position to prevent conflicts
                     self.last_widget_pos = (new_x, new_y)
-                    self.last_move_time = time.time()
+                    self.last_move_time = time.monotonic()
                     
                     # Start with radius 0 for animation
                     self.current_radius = 0
-                except:
+                except Exception:
                     # Fallback to current positioning if cursor position unavailable
                     self.setFixedSize(self.expanded_size, self.expanded_size)
                     self.current_radius = 0
@@ -518,7 +460,7 @@ class MenuWidget(QWidget):
                 
                 # Update last widget position to prevent conflicts
                 self.last_widget_pos = (new_x, new_y)
-                self.last_move_time = time.time()
+                self.last_move_time = time.monotonic()
 
     def trigger_menu_item(self, item_id):
         """Trigger a menu item action."""
@@ -539,7 +481,7 @@ class MenuWidget(QWidget):
             try:
                 pos = self._get_qt_cursor_position()
                 self.update_position(pos)
-            except:
+            except Exception:
                 pass
         else:
             self._set_hover(None)
@@ -547,19 +489,7 @@ class MenuWidget(QWidget):
             self.hide()
         self.update()
     
-    def showEvent(self, event):
-        """Override show event to ensure widget appears on top."""
-        super().showEvent(event)
-        # Only raise on non-macOS platforms to prevent focus stealing
-        if sys.platform != "darwin":
-            self.raise_()
     
-    def set_offset(self, distance=None, angle=None):
-        """Set the offset distance and angle for positioning relative to cursor."""
-        if distance is not None:
-            self.offset_distance = distance
-        if angle is not None:
-            self.offset_angle = angle
     
     def set_opacity(self, base=None, hover=None):
         """Set the opacity levels for the menu widget."""
@@ -572,77 +502,7 @@ class MenuWidget(QWidget):
         if self.current_hover is None:
             self.setWindowOpacity(self.base_opacity)
     
-    def _detect_off_screen_position(self, proposed_pos, widget_size):
-        """
-        Detect if a proposed widget position would place it off-screen.
-        
-        Args:
-            proposed_pos: QPoint representing the proposed widget position
-            widget_size: QSize representing the widget dimensions
-            
-        Returns:
-            dict: Information about off-screen positioning
-        """
-        screen_geometry = self._get_screen_geometry()
-        if not screen_geometry:
-            return {'off_screen': False}
-        
-        # Calculate widget bounds at proposed position
-        widget_right = proposed_pos.x() + widget_size.width()
-        widget_bottom = proposed_pos.y() + widget_size.height()
-        widget_left = proposed_pos.x()
-        widget_top = proposed_pos.y()
-        
-        # Check each edge
-        off_screen_info = {
-            'off_screen': False,
-            'off_left': widget_left < screen_geometry.left(),
-            'off_right': widget_right > screen_geometry.right(),
-            'off_top': widget_top < screen_geometry.top(),
-            'off_bottom': widget_bottom > screen_geometry.bottom()
-        }
-        
-        # Set overall off_screen flag
-        off_screen_info['off_screen'] = any([
-            off_screen_info['off_left'],
-            off_screen_info['off_right'], 
-            off_screen_info['off_top'],
-            off_screen_info['off_bottom']
-        ])
-        
-        return off_screen_info
     
-    def _adjust_position_for_screen_bounds(self, proposed_pos, widget_size):
-        """
-        Adjust a proposed position to keep the widget within screen bounds.
-        
-        Args:
-            proposed_pos: QPoint representing the proposed widget position
-            widget_size: QSize representing the widget dimensions
-            
-        Returns:
-            QPoint: Adjusted position that stays within screen bounds
-        """
-        screen_geometry = self._get_screen_geometry()
-        if not screen_geometry:
-            return proposed_pos
-        
-        adjusted_x = proposed_pos.x()
-        adjusted_y = proposed_pos.y()
-        
-        # Adjust horizontal position
-        if adjusted_x < screen_geometry.left():
-            adjusted_x = screen_geometry.left()
-        elif adjusted_x + widget_size.width() > screen_geometry.right():
-            adjusted_x = screen_geometry.right() - widget_size.width()
-        
-        # Adjust vertical position  
-        if adjusted_y < screen_geometry.top():
-            adjusted_y = screen_geometry.top()
-        elif adjusted_y + widget_size.height() > screen_geometry.bottom():
-            adjusted_y = screen_geometry.bottom() - widget_size.height()
-        
-        return QPoint(adjusted_x, adjusted_y)
 
     def set_item_size(self, size):
         """Set the size of menu items and dynamically adjust layout."""
@@ -658,15 +518,4 @@ class MenuWidget(QWidget):
             self.setFixedSize(self.expanded_size, self.expanded_size)
             self.update()
 
-    def set_unlock_threshold(self, threshold: int):
-        """Update the unlock threshold for the widget."""
-        self.unlock_threshold = threshold
     
-    def force_unlock(self):
-        """Force unlock the widget if it gets stuck."""
-        if self.is_locked:
-            self.is_locked = False
-            self.last_lock_time = 0
-            # Force a position update
-            if self.last_cursor_pos is not None:
-                self.update_position(self.last_cursor_pos)

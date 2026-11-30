@@ -155,3 +155,36 @@ def test_contract_and_expand_keep_the_toolbar_working(app):
     assert not ui.contraction_manager.is_contracted
     components["settings_manager"].set_setting("expansion_direction", "vertical")
     components["settings_manager"].set_setting("expansion_direction", "auto")
+
+
+def test_floating_widgets_follow_the_cursor_without_errors(app):
+    """Runs the widget positioning / show-hide code paths end to end."""
+    ui, components, mouse = app
+    ui.toggle_active()
+
+    for position in [(400, 300), (420, 310), (900, 600), (5, 5), (900, 600), (900, 600)]:
+        ui.update_movement_detection(position)
+        ui.update_scroll_widget_position(position)
+        ui.update_menu_widget_position(position)
+    ui._check_for_stuck_widgets()
+
+    assert ui.scroll_widget.is_active
+    assert ui.menu_widget.is_active
+
+
+def test_widget_unlock_threshold_reaches_both_widgets(app):
+    ui, components, mouse = app
+
+    components["settings_manager"].set_setting("widget_unlock_threshold", 220)
+
+    assert ui.scroll_widget.unlock_threshold == 220
+    assert ui.menu_widget.unlock_threshold == 220
+
+
+def test_saved_menu_icon_size_is_applied_at_startup(app):
+    ui, components, mouse = app
+
+    components["settings_manager"].set_setting("menu_item_size", 50)
+    ui.connect_managers(components["settings_manager"], components["exit_manager"])
+
+    assert ui.menu_widget.item_size == 50

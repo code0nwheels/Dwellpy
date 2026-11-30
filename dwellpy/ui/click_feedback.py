@@ -1,25 +1,15 @@
 """Click feedback widget for visual click indication."""
 
+import logging
 import sys
 from PyQt6.QtWidgets import QWidget, QApplication
 from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty
 from PyQt6.QtGui import QPainter, QColor, QPen, QBrush
 
-try:
-    from ..config.constants import Colors
-    from ..utils.platform import ensure_windows_dpi_awareness
-except ImportError:
-    # Fallback if constants not available
-    class Colors:
-        BLUE_ACCENT = "#0078d7"
-        GREEN_ACCENT = "#00d7aa"
-        RED_ACCENT = "#d70000"
-        TEXT_COLOR = "#ffffff"
+from ..config.constants import Colors
 
-    def ensure_windows_dpi_awareness():
-        pass
+logger = logging.getLogger(__name__)
 
-ensure_windows_dpi_awareness()
 
 class ClickFeedbackWidget(QWidget):
     """
@@ -230,7 +220,7 @@ class ClickFeedbackWidget(QWidget):
     def test_feedback_display(self):
         """Test method to show feedback at screen center for debugging."""
         if sys.platform == "darwin":
-            print("macOS: Testing feedback display at screen center")
+            logger.debug("macOS: Testing feedback display at screen center")
             
             # Get primary screen center
             screen = QApplication.primaryScreen()
@@ -238,17 +228,17 @@ class ClickFeedbackWidget(QWidget):
                 rect = screen.geometry()
                 center_x = rect.width() // 2
                 center_y = rect.height() // 2
-                print(f"macOS: Screen center: {center_x}, {center_y}")
+                logger.debug(f"macOS: Screen center: {center_x}, {center_y}")
                 self.show_click_feedback((center_x, center_y), 'left')
             else:
-                print("macOS: Could not get primary screen")
+                logger.debug("macOS: Could not get primary screen")
                 
     def cleanup(self):
         """Clean up resources."""
         try:
             self.hide()
             self.deleteLater()
-        except:
+        except Exception:
             pass
 
 class ClickFeedbackManager:
@@ -303,20 +293,12 @@ class ClickFeedbackManager:
                 # If showing feedback fails, silently ignore to avoid disrupting the app
                 pass
                 
-    def test_feedback(self):
-        """Test feedback display for debugging."""
-        if self.feedback_widget is not None:
-            try:
-                self.feedback_widget.test_feedback_display()
-            except Exception as e:
-                if sys.platform == "darwin":
-                    print(f"macOS: Test feedback failed: {e}")
                 
     def cleanup(self):
         """Clean up resources."""
         if self.feedback_widget:
             try:
                 self.feedback_widget.cleanup()
-            except:
+            except Exception:
                 pass
             self.feedback_widget = None 

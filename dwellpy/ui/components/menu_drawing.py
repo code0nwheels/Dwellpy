@@ -4,17 +4,7 @@ from PyQt6.QtCore import Qt, QPoint, QRect
 from PyQt6.QtGui import QColor, QBrush, QPen, QFont
 import math
 
-# Import constants
-try:
-    from ...config.constants import Colors
-except ImportError:
-    # Fallback constants for testing
-    class Colors:
-        DARK_BG = "#1e1e1e"
-        BLUE_ACCENT = "#0078d7"
-        TEXT_COLOR = "#ffffff"
-        GREEN_ACCENT = "#2ecc71"
-        RED_ACCENT = "#e74c3c"
+from ...config.constants import Colors
 
 
 class MenuDrawingManager:

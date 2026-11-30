@@ -6,44 +6,15 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
 import os
 
-try:
-    from ...config.constants import Colors, BORDER_RADIUS, Fonts
-    from ...utils.helpers import center_window, get_asset_path
-    # Use constants from config
-    DARK_BG = Colors.DARK_BG
-    TEXT_COLOR = Colors.TEXT_COLOR
-    BLUE_ACCENT = Colors.BLUE_ACCENT
-    RED_ACCENT = Colors.RED_ACCENT
-    BORDER_COLOR = Colors.BORDER_COLOR
-    BORDER_RADIUS = BORDER_RADIUS
-    PRIMARY_FONT = Fonts.PRIMARY_FAMILY
-except ImportError:
-    # Fallback constants - match exactly what settings dialog uses
-    DARK_BG = "#1a1a1a"
-    TEXT_COLOR = "#ffffff"
-    BLUE_ACCENT = "#0078d7"
-    RED_ACCENT = "#e74c3c"
-    BORDER_COLOR = "#3c3c3c"
-    BORDER_RADIUS = 5
-    PRIMARY_FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
-    
-    def center_window(window):
-        from PyQt6.QtGui import QGuiApplication
-        screen = QGuiApplication.primaryScreen().geometry()
-        window_size = window.frameGeometry()
-        x = (screen.width() - window_size.width()) // 2
-        y = (screen.height() - window_size.height()) // 2
-        window.move(x, y)
-    
-    def get_asset_path(asset_name):
-        """Fallback get_asset_path function"""
-        import sys
-        import os
-        if getattr(sys, 'frozen', False):
-            base_path = sys._MEIPASS
-        else:
-            base_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-        return os.path.join(base_path, 'assets', 'icons', asset_name)
+from ...config.constants import Colors, BORDER_RADIUS, Fonts
+from ...utils.helpers import center_window, get_asset_path
+
+DARK_BG = Colors.DARK_BG
+TEXT_COLOR = Colors.TEXT_COLOR
+BLUE_ACCENT = Colors.BLUE_ACCENT
+RED_ACCENT = Colors.RED_ACCENT
+BORDER_COLOR = Colors.BORDER_COLOR
+PRIMARY_FONT = Fonts.PRIMARY_FAMILY
 
 
 class ExitDialog(QDialog):
@@ -171,7 +142,3 @@ class ExitDialog(QDialog):
         # Center the dialog on screen
         center_window(self)
     
-    def show_and_center(self):
-        """Show the dialog and ensure it's centered."""
-        center_window(self)
-        self.show()

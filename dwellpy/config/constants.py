@@ -2,14 +2,8 @@
 
 # Application Constants
 APP_NAME = "Dwellpy"
-WINDOW_HEIGHT = 60
-WINDOW_FIXED_HEIGHT = True
 
 # Timing Constants (in milliseconds)
-POSITION_UPDATE_INTERVAL = 100  # Mouse position polling interval
-HOVER_DELAY = 500              # Delay before hover actions activate
-HOVER_REPEAT_INTERVAL = 500    # Repeat interval for hover actions
-TRANSPARENCY_DELAY = 100       # Delay before applying transparency
 
 # Dwell Detection Constants
 MIN_MOVE_LIMIT = 3             # Minimum movement threshold (pixels)
@@ -19,26 +13,18 @@ MAX_DWELL_TIME = 2.0           # Maximum dwell time (seconds)
 DEFAULT_MOVE_LIMIT = 5         # Default movement threshold
 DEFAULT_DWELL_TIME = 1.0       # Default dwell time
 
-# Click Manager Constants
-MIN_CLICK_INTERVAL = 0.5       # Minimum time between clicks (seconds)
-MIN_MOVE_DISTANCE = 10         # Minimum distance before allowing another click
-
 # Transparency Constants
 MIN_TRANSPARENCY = 10          # Minimum transparency percentage
 MAX_TRANSPARENCY = 90          # Maximum transparency percentage
 DEFAULT_TRANSPARENCY = 70      # Default transparency level
-TRANSPARENCY_STEP = 5          # Step size for transparency adjustment
 
 # UI Constants
 BUTTON_SIZE = (55, 55)         # Button dimensions (width, height)
 LAYOUT_MARGIN = 2              # Layout margins
 LAYOUT_SPACING = 2             # Spacing between elements
 BORDER_RADIUS = 5              # Button border radius
-SLIDER_HEIGHT = 4              # Slider track height
-SLIDER_HANDLE_SIZE = 16        # Slider handle dimensions
 
 # Scroll Widget Constants
-SCROLL_WIDGET_SIZE = 40
 SCROLL_WIDGET_OFFSET = 120  # Increased for safer cursor distance
 SCROLL_WIDGET_ANGLE = 45  # Top-right position
 SCROLL_INTERVAL = 100  # ms between scrolls
@@ -50,10 +36,8 @@ SCROLL_OPACITY_HOVER = 90
 CONTRACT_DELAY = 1000          # Delay before contracting UI (milliseconds)
 EXPAND_DELAY = 100             # Delay before expanding UI (milliseconds)
 CONTRACT_BUTTON_SIZE = (40, 40) # Size of the contracted button
-CONTRACT_BUTTON_TEXT = "≡"     # Text for the contracted button
 EXPANSION_DIRECTIONS = ['auto', 'horizontal', 'vertical']  # Available expansion directions
 DEFAULT_EXPANSION_DIRECTION = 'auto'  # Default expansion direction
-SCREEN_EDGE_MARGIN = 50        # Margin from screen edge for expansion decisions
 
 # Menu Widget Constants
 MENU_ITEM_SIZE_MIN = 25  # Minimum size for menu items (pixels)
@@ -137,27 +121,6 @@ BUTTON_STYLES = {
     }
 }
 
-# Slider Styles
-SLIDER_STYLE = f"""
-QSlider::groove:horizontal {{
-    background: {Colors.SLIDER_TRACK};
-    height: {SLIDER_HEIGHT}px;
-    border-radius: {SLIDER_HEIGHT//2}px;
-}}
-QSlider::handle:horizontal {{
-    background: {Colors.BLUE_ACCENT};
-    width: {SLIDER_HANDLE_SIZE}px;
-    height: {SLIDER_HANDLE_SIZE}px;
-    margin: -{(SLIDER_HANDLE_SIZE-SLIDER_HEIGHT)//2}px 0;
-    border-radius: {SLIDER_HANDLE_SIZE//2}px;
-}}
-QSlider::sub-page:horizontal {{
-    background: {Colors.BLUE_ACCENT};
-    height: {SLIDER_HEIGHT}px;
-    border-radius: {SLIDER_HEIGHT//2}px;
-}}
-"""
-
 # Font Configuration
 class Fonts:
     PRIMARY_FAMILY = "'Helvetica Neue', Helvetica, Arial, sans-serif"
@@ -193,7 +156,8 @@ DEFAULT_SETTINGS = {
     'menu_opacity_hover': MENU_OPACITY_HOVER,
     'menu_item_size': MENU_ITEM_SIZE_DEFAULT,
     'widget_appearance_delay': WIDGET_APPEARANCE_DELAY_DEFAULT,
-    'widget_unlock_threshold': WIDGET_UNLOCK_THRESHOLD_DEFAULT,    'contract_ui_enabled': False,
+    'widget_unlock_threshold': WIDGET_UNLOCK_THRESHOLD_DEFAULT,
+    'contract_ui_enabled': False,
     'expansion_direction': DEFAULT_EXPANSION_DIRECTION,
     'click_color_left': '#00e676',
     'click_color_right': '#ff9800',

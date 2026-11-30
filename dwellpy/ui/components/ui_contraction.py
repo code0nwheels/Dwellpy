@@ -38,10 +38,6 @@ class UIContractionManager:
         self.original_window_size = None
         self._expanding_from_contracted = False
     
-    def setup_timers(self):
-        """Set up contraction and expansion timers."""
-        self.contract_timer.timeout.connect(self.contract_ui)
-        self.expand_timer.timeout.connect(self.expand_ui)
     
     def apply_contraction_settings(self):
         """Apply UI contraction settings from the settings manager."""
@@ -420,16 +416,6 @@ class UIContractionManager:
                     # Recursively clear nested layouts
                     self.clear_layout(child.layout())
     
-    def get_current_status_text(self):
-        """Get the current status text for the contracted button."""
-        if not self.ui_manager.is_active:
-            return "OFF"
-        
-        # When active, show current click mode with temporary mode priority
-        if self.ui_manager.is_temporary_mode:
-            return f"{self.ui_manager.current_mode}*"  # Asterisk indicates temporary
-        else:
-            return self.ui_manager.current_mode
     
     def create_contracted_button(self):
         """Create the contracted button showing current status."""

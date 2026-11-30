@@ -5,8 +5,9 @@ from PyQt6.QtCore import Qt
 from dwellpy.config.constants import Colors, DEFAULT_SETTINGS
 from dwellpy.ui.dialogs.settings.components.ui_components import (
     create_section_header, create_adjustment_button, get_slider_style, get_checkbox_style,
-    get_small_label_style, create_color_button, format_percentage_display
+    get_small_label_style, create_color_button
 )
+from dwellpy.utils.helpers import format_percentage_display
 
 
 class VisualFeedbackTab:
