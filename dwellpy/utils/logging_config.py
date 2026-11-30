@@ -9,7 +9,15 @@ from pathlib import Path
 
 
 def get_log_directory():
-    """Get the appropriate log directory for the current OS."""
+    """Get the appropriate log directory for the current OS.
+
+    DWELLPY_DATA_DIR, if set, relocates all of Dwellpy's writable files
+    (settings, lock file and logs) under that directory.
+    """
+    override = os.environ.get("DWELLPY_DATA_DIR")
+    if override:
+        return Path(override) / "logs"
+
     system = platform.system()
     
     if system == "Windows":

@@ -63,52 +63,29 @@ def check_executable():
         return None
 
 def get_version():
-    """Extract version from various sources."""
+    """
+    Read the version from dwellpy/__init__.py (__version__).
+
+    That is the single source of truth: release-please bumps it and
+    pyproject.toml reads it too. Never prompts; returns None if it cannot
+    be found so the caller can fail the build.
+    """
     print("Detecting version...")
-    
-    # Try to get version from pyproject.toml
-    pyproject_path = Path('pyproject.toml')
-    if pyproject_path.exists():
-        try:
-            with open(pyproject_path, 'r') as f:
-                content = f.read()
-                # Look for version = "x.x.x"
-                match = re.search(r'version\s*=\s*["\']([^"\']+)["\']', content)
-                if match:
-                    version = match.group(1)
-                    print(f"    Version from pyproject.toml: {version}")
-                    return version
-        except Exception as e:
-            print(f"   ! Could not read pyproject.toml: {e}")
-    
-    # Try to get version from setup.py or __init__.py
-    init_files = [
-        Path('dwellpy/__init__.py'),
-        Path('dwellpy/__version__.py'),
-        Path('setup.py')
-    ]
-    
-    for file_path in init_files:
-        if file_path.exists():
-            try:
-                with open(file_path, 'r') as f:
-                    content = f.read()
-                    # Look for __version__ = "x.x.x" or version = "x.x.x"
-                    match = re.search(r'(?:__)?version(?:__)?\s*=\s*["\']([^"\']+)["\']', content)
-                    if match:
-                        version = match.group(1)
-                        print(f"    Version from {file_path}: {version}")
-                        return version
-            except Exception as e:
-                print(f"   ! Could not read {file_path}: {e}")
-    
-    # Fallback to asking user or using default
-    print("   ! Version not detected automatically")
-    version = input("   Enter version (default 1.0.0): ").strip()
-    if not version:
-        version = "1.0.0"
-    
-    print(f"   Using version: {version}")
+
+    init_path = Path('dwellpy/__init__.py')
+    try:
+        content = init_path.read_text(encoding='utf-8')
+    except OSError as e:
+        print(f"   ERROR: Could not read {init_path}: {e}")
+        return None
+
+    match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', content, re.MULTILINE)
+    if not match:
+        print(f"   ERROR: No __version__ found in {init_path}")
+        return None
+
+    version = match.group(1)
+    print(f"   Version from {init_path}: {version}")
     return version
 
 def prepare_nsis_script(version):
@@ -234,6 +211,8 @@ def main():
         
         # Get version
         version = get_version()
+        if not version:
+            sys.exit(1)
         
         # Prepare NSIS script
         nsi_script = prepare_nsis_script(version)

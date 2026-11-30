@@ -26,7 +26,6 @@ on:
           - all
           - windows-x64
           - linux-debian-x64
-          - linux-debian-arm64
           - macos-x64
 
 permissions:
@@ -40,170 +39,49 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Windows builds
-          - target: windows-x64
-            runner: windows-latest
-            python-version: '3.11'
-            shell: pwsh
-            arch: x64
-            
-          # Debian builds (covers Ubuntu compatibility)
-          - target: linux-debian-x64
-            runner: ubuntu-22.04
-            python-version: '3.11'
-            shell: bash
-            arch: x64
-            distro: debian
-            
-          - target: linux-debian-arm64
-            runner: ubuntu-22.04
-            python-version: '3.11'
-            shell: bash
-            arch: arm64
-            distro: debian
-            
-          # macOS build
-          - target: macos-x64
-            runner: macos-15-intel
-            python-version: '3.11'
-            shell: bash
-            arch: x64
-    
-    runs-on: ${{ matrix.runner }}
+        # Only the requested target gets a job; "all" expands to every target.
+        target: ${{ fromJSON(inputs.target == 'all' && '["windows-x64","linux-debian-x64","macos-x64"]' || format('["{0}"]', inputs.target)) }}
+
+    runs-on: ${{ (matrix.target == 'windows-x64' && 'windows-latest') || (matrix.target == 'macos-x64' && 'macos-15-intel') || 'ubuntu-22.04' }}
+
     defaults:
       run:
-        shell: ${{ matrix.shell }}
-    
+        shell: bash
+
+    env:
+      PYTHON_VERSION: '3.11'
+
     steps:
-      - name: Check if target should run
-        id: should-run
+      - name: Validate target
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
-          if ("${{ inputs.target }}" -eq "all" -or "${{ inputs.target }}" -eq "${{ matrix.target }}") {
-            echo "should_run=true" >> $env:GITHUB_OUTPUT
-            Write-Host "Building for ${{ matrix.target }}"
-          } else {
-            echo "should_run=false" >> $env:GITHUB_OUTPUT
-            Write-Host "Skipping ${{ matrix.target }}"
-          }
-        if: startsWith(matrix.target, 'windows-')
-
-      - name: Check if target should run (Unix)
-        id: should-run-unix
-        shell: bash
-        run: |
-          if [[ "${{ inputs.target }}" == "all" || "${{ inputs.target }}" == "${{ matrix.target }}" ]]; then
-            echo "should_run=true" >> $GITHUB_OUTPUT
-            echo "Building for ${{ matrix.target }}"
-          else
-            echo "should_run=false" >> $GITHUB_OUTPUT
-            echo "Skipping ${{ matrix.target }}"
-          fi
-        if: ${{ !startsWith(matrix.target, 'windows-') }}
-
-      - name: Set should run output
-        id: final-check
-        run: |
-          if ("${{ steps.should-run.outputs.should_run }}" -eq "true" -or "${{ steps.should-run-unix.outputs.should_run }}" -eq "true") {
-            echo "should_run=true" >> $env:GITHUB_OUTPUT
-          } else {
-            echo "should_run=false" >> $env:GITHUB_OUTPUT
-          }
-        if: startsWith(matrix.target, 'windows-')
-
-      - name: Set should run output (Unix)
-        id: final-check-unix
-        shell: bash
-        run: |
-          if [[ "${{ steps.should-run-unix.outputs.should_run }}" == "true" ]]; then
-            echo "should_run=true" >> $GITHUB_OUTPUT
-          else
-            echo "should_run=false" >> $GITHUB_OUTPUT
-          fi
-        if: ${{ !startsWith(matrix.target, 'windows-') }}
+          case "$TARGET" in
+            windows-x64|linux-debian-x64|macos-x64)
+              echo "Building for $TARGET"
+              ;;
+            *)
+              echo "::error::Unknown target '$TARGET' (expected all, windows-x64, linux-debian-x64 or macos-x64)"
+              exit 1
+              ;;
+          esac
 
       - name: Checkout repository
-        if: steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true'
         uses: actions/checkout@v4
 
-      - name: Set up QEMU for ARM emulation
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && matrix.arch == 'arm64' && matrix.distro == 'debian'
-        uses: docker/setup-qemu-action@v3
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          platforms: linux/arm64
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: x64
 
-      - name: Install system dependencies (Debian)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && matrix.distro == 'debian'
-        shell: bash
+      - name: Install system dependencies (Linux)
+        if: startsWith(matrix.target, 'linux-')
         run: |
           export DEBIAN_FRONTEND=noninteractive
           sudo apt-get update -qq
-          sudo apt-get install -y python3 python3-pip python3-venv python3-dev build-essential
-          
-          # Create symlink for easier usage
-          if [ ! -f /usr/bin/python ]; then
-            sudo ln -sf /usr/bin/python3 /usr/bin/python || true
-          fi
-
-      - name: Set up virtual display (Linux only)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'linux-')
-        shell: bash
-        run: |
-          sudo apt-get install -y xvfb
-          echo "DISPLAY=:99" >> $GITHUB_ENV
-          Xvfb :99 -screen 0 1024x768x24 &
-          sleep 3
-          
-      - name: Set up Python (Windows/macOS)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'windows-') || startsWith(matrix.target, 'macos-'))
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-          architecture: ${{ matrix.arch }}
-
-      - name: Set up Python (Debian native)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && matrix.distro == 'debian'
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install project dependencies (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
-        working-directory: dwellpy
-        run: |
-          if (Test-Path "requirements.txt") {
-            python -m pip install -r requirements.txt
-            python -m pip install pyinstaller pywin32
-          } else {
-            Write-Host "Warning: requirements.txt not found in dwellpy/"
-            python -m pip install PyQt6 PyQt6-Qt6 PyQt6-sip pynput pyinstaller
-          }
-
-      - name: Install NSIS (Windows)
-        if: startsWith(matrix.target, 'windows-')
-        run: |
-          Write-Host "Installing NSIS..."
-          choco install nsis -y
-          Write-Host "NSIS installed successfully"
-
-      - name: Install project dependencies (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        working-directory: dwellpy
-        shell: bash
-        run: |
-          if [ -f requirements.txt ]; then
-            python -m pip install -r requirements.txt
-            python -m pip install pyinstaller
-          else
-            echo "Warning: requirements.txt not found in dwellpy/"
-            python -m pip install PyQt6 PyQt6-Qt6 PyQt6-sip pynput pyinstaller
-          fi
-
-      - name: Install additional Qt dependencies (Linux)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'linux-')
-        shell: bash
-        run: |
           sudo apt-get install -y \
+            xvfb \
             libegl1-mesa \
             libxkbcommon-x11-0 \
             libxcb-icccm4 \
@@ -217,148 +95,65 @@ jobs:
             libfreetype6 \
             libdbus-1-3
 
-      - name: Verify installation
-        if: steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true'
-        shell: bash
+      - name: Start virtual display (Linux)
+        # pynput needs an X display even to be imported
+        if: startsWith(matrix.target, 'linux-')
         run: |
-          echo "=== Python and PyQt6 Installation Check ==="
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          Xvfb :99 -screen 0 1024x768x24 &
+          sleep 3
+
+      - name: Install NSIS (Windows)
+        if: startsWith(matrix.target, 'windows-')
+        run: choco install nsis -y --no-progress
+
+      - name: Install project dependencies
+        # Runtime dependencies come from pyproject.toml, the single source.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pyinstaller
+
+      - name: Verify installation
+        run: |
           python --version
           python -c "import sys; print('Python executable:', sys.executable)"
-          python -c "import PyQt6.QtCore; print('PyQt6.QtCore version:', PyQt6.QtCore.PYQT_VERSION_STR)" || echo "PyQt6.QtCore import failed"
-          python -c "import PyQt6.QtWidgets; print('PyQt6.QtWidgets imported successfully')" || echo "PyQt6.QtWidgets import failed"
-          python -c "import pynput; print('pynput imported successfully')" || echo "pynput import failed"
-          
-          echo "=== PyInstaller Installation Check ==="
-          python -c "import PyInstaller; print('PyInstaller version:', PyInstaller.__version__)" || echo "PyInstaller import failed"
-          which pyinstaller || echo "pyinstaller command not found"
-          python -m PyInstaller --version || echo "PyInstaller module execution failed"
+          python -c "import PyQt6.QtCore; print('PyQt6', PyQt6.QtCore.PYQT_VERSION_STR)"
+          python -c "import PyQt6.QtWidgets, PyQt6.QtGui; print('PyQt6 widgets OK')"
+          python -c "import pynput.mouse; print('pynput OK')"
+          python -c "import psutil; print('psutil', psutil.__version__)"
+          python -c "import dwellpy; print('dwellpy', dwellpy.__version__)"
+          python -m PyInstaller --version
 
-      - name: Build executable with PyInstaller (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
-        run: |
-          if (Test-Path "utils/build_executable.py") {
-            Write-Host "Using existing build script..."
-            python utils/build_executable.py
-          } else {
-            Write-Host "Creating PyInstaller command..."
-            python -m PyInstaller --onefile --windowed --name "Dwellpy" --add-data "dwellpy;dwellpy" dwellpy/__main__.py
-          }
+      - name: Build executable and installer
+        # Generates dwellpy.spec for this platform, runs PyInstaller, then
+        # creates the NSIS installer (Windows) or DMG (macOS). Exits non-zero
+        # if any of those fail.
+        run: python utils/build_executable.py
 
-      - name: Build executable with PyInstaller (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        shell: bash
-        run: |
-          if [ -f "utils/build_executable.py" ]; then
-            echo "Using existing build script..."
-            python utils/build_executable.py
-          else
-            echo "Creating PyInstaller command..."
-            python -m PyInstaller --onefile --windowed --name "Dwellpy" --add-data "dwellpy:dwellpy" dwellpy/__main__.py
-          fi
+      - name: Show build output
+        run: ls -la dist/
 
-      - name: Verify build output (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
-        run: |
-          Get-ChildItem -Path "dist" -ErrorAction SilentlyContinue | Format-Table
-          Get-ChildItem -Path "." -Recurse -Name "*wellpy*" -ErrorAction SilentlyContinue
-
-      - name: Verify build output (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        shell: bash
-        run: |
-          echo "Contents of dist directory:"
-          ls -la dist/ || echo "dist/ directory not found"
-          
-          echo "Looking for executables..."
-          find . -name "*wellpy*" -type f 2>/dev/null || echo "No Dwellpy files found"
-
-      - name: Get version from tag (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
+      - name: Get version from tag
         id: get-version
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
         run: |
-          $version = "${{ inputs.tag_name }}" -replace '^v', ''
-          echo "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Extracted version: $version"
-
-      - name: Get version from tag (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        id: get-version-unix
-        shell: bash
-        run: |
-          version="${{ inputs.tag_name }}"
-          version=${version#v}
-          echo "version=$version" >> $GITHUB_OUTPUT
+          version="${TAG_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Extracted version: $version"
 
+      # ---- Windows: dist/dwellpy-installer-<version>-windows-x64.exe ----
       - name: Prepare release artifact (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
+        if: startsWith(matrix.target, 'windows-')
         run: |
-          Set-Location dist
-          
-          # For Windows, we expect the build script to create the installer
-          # Look for the installer file created by the Windows post-build process
-          $installerFiles = Get-ChildItem -Name "*installer*.exe"
-          if ($installerFiles) {
-            foreach ($file in $installerFiles) {
-              Write-Host "Found installer: $file"
-              echo "ARTIFACT_NAME=$file" >> $env:GITHUB_ENV
-              break
-            }
-          } else {
-            Write-Host "Warning: No installer found in dist directory"
-            # List all files to help debug
-            Write-Host "Available files:"
-            Get-ChildItem | Format-Table
-          }
-          
-          Write-Host "Final dist contents:"
-          Get-ChildItem | Format-Table
-
-      - name: Prepare release artifact (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-'))
-        shell: bash
-        run: |
-          cd dist
-          # Find the executable
-          for file in *; do
-            if [ -f "$file" ] && [ -x "$file" ] && [[ "$file" != *.* ]]; then
-              version="${{ steps.get-version-unix.outputs.version }}"
-              new_name="dwellpy-$version-${{ matrix.target }}"
-              echo "Renaming $file to $new_name"
-              mv "$file" "$new_name"
-              chmod +x "$new_name"
-              echo "ARTIFACT_NAME=$new_name" >> $GITHUB_ENV
-              break
-            fi
-          done
-          echo "Final dist contents:"
-          ls -la
-
-      - name: Prepare release artifact (macOS)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'macos-')
-        shell: bash
-        run: |
-          echo "No renaming needed for macOS, DMG will be created from default output."
-          ls -la dist/
-
-      - name: Rename DMG with tag (macOS)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'macos-')
-        shell: bash
-        run: |
-          version="${{ steps.get-version-unix.outputs.version }}"
-          for file in dist/dwellpy-installer*.dmg; do
-            if [[ -f "$file" ]]; then
-              new_name="dist/dwellpy-installer-$version-macos-x64.dmg"
-              echo "Renaming $file to $new_name"
-              mv "$file" "$new_name"
-              echo "ARTIFACT_NAME=$(basename $new_name)" >> $GITHUB_ENV
-              break
-            fi
-          done
-          ls -la dist/
+          # The installer is named by the build from dwellpy.__version__
+          installer="$(ls dist/*installer*.exe | head -n 1)"
+          echo "Found installer: $installer"
+          echo "ARTIFACT_NAME=$(basename "$installer")" >> "$GITHUB_ENV"
 
       - name: Upload to release (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
+        if: startsWith(matrix.target, 'windows-')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name }}
@@ -367,8 +162,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # ---- macOS: dist/dwellpy-installer-<version>-macos-x64.dmg ----
+      - name: Rename DMG with tag (macOS)
+        if: startsWith(matrix.target, 'macos-')
+        env:
+          VERSION: ${{ steps.get-version.outputs.version }}
+        run: |
+          dmg="$(ls dist/dwellpy-installer*.dmg | head -n 1)"
+          new_name="dist/dwellpy-installer-$VERSION-macos-x64.dmg"
+          if [ "$dmg" != "$new_name" ]; then
+            echo "Renaming $dmg to $new_name"
+            mv "$dmg" "$new_name"
+          fi
+          echo "ARTIFACT_NAME=$(basename "$new_name")" >> "$GITHUB_ENV"
+          ls -la dist/
+
       - name: Upload to release (macOS)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'macos-')
+        if: startsWith(matrix.target, 'macos-')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name }}
@@ -377,98 +187,53 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # ---- Linux: dist/dwellpy-<version>-linux-debian-x64.deb ----
       - name: Package as .deb (Linux)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'linux-')
-        shell: bash
+        if: startsWith(matrix.target, 'linux-')
+        env:
+          VERSION: ${{ steps.get-version.outputs.version }}
+          TARGET: ${{ matrix.target }}
         run: |
-          version="${{ steps.get-version-unix.outputs.version }}"
-          arch="${{ matrix.arch }}"
-          executable_name="dwellpy-$version-${{ matrix.target }}" # This is the renamed executable from "Prepare release artifact (Unix)"
-          deb_file_name="dwellpy-$version-${{ matrix.target }}.deb"
+          deb_file_name="dwellpy-$VERSION-$TARGET.deb"
 
-          echo "Preparing to package .deb. Looking for executable: dist/$executable_name"
-          echo "Current contents of dist/ directory:"
-          ls -la dist/
-
-          if [ ! -f "dist/$executable_name" ]; then
-            echo "Error: Executable dist/$executable_name not found for .deb packaging!"
-            exit 1
-          fi
-
-          mkdir -p debbuild/DEBIAN
-          mkdir -p debbuild/usr/local/bin
-          cp "dist/$executable_name" debbuild/usr/local/bin/dwellpy
+          mkdir -p debbuild/DEBIAN debbuild/usr/local/bin
+          cp dist/Dwellpy debbuild/usr/local/bin/dwellpy
           chmod 755 debbuild/usr/local/bin/dwellpy
-          
-          debian_arch=$arch
-          if [ "$arch" == "x64" ]; then
-            debian_arch="amd64"
-          fi
-          # Add other architecture mappings if needed, e.g.:
-          # elif [ "$arch" == "arm64" ]; then
-          #   debian_arch="arm64"
 
-          cat > debbuild/DEBIAN/control <<EOF
+          # Only x64 is built, which Debian calls amd64
+          cat > debbuild/DEBIAN/control <<CONTROL
           Package: dwellpy
-          Version: $version
+          Version: $VERSION
           Section: utils
           Priority: optional
-          Architecture: $debian_arch
+          Architecture: amd64
           Maintainer: Dwellpy Team code0nwheels@proton.me
           Description: Dwellpy - Dwell clicking accessibility tool
-          EOF
-          
+          CONTROL
+
           dpkg-deb --build debbuild "dist/$deb_file_name"
-          echo "Successfully created .deb package: dist/$deb_file_name"
-          echo "ARTIFACT_NAME=$deb_file_name" >> $GITHUB_ENV # For the build summary
+          echo "Created .deb package: dist/$deb_file_name"
+          echo "ARTIFACT_NAME=$deb_file_name" >> "$GITHUB_ENV"
 
       - name: Upload to release (Linux)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'linux-')
+        if: startsWith(matrix.target, 'linux-')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag_name }}
-          files: dist/*.deb # Uploads the .deb file
+          files: dist/*.deb
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create build summary (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
+      - name: Create build summary
+        env:
+          VERSION: ${{ steps.get-version.outputs.version }}
         run: |
-          echo "## Build Summary for ${{ matrix.target }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Version**: ${{ steps.get-version.outputs.version }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Target**: ${{ matrix.target }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Architecture**: ${{ matrix.arch }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Python**: ${{ matrix.python-version }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Runner**: ${{ matrix.runner }}" >> $env:GITHUB_STEP_SUMMARY
-          echo "- **Artifact**: $env:ARTIFACT_NAME" >> $env:GITHUB_STEP_SUMMARY
-
-      - name: Create build summary (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        shell: bash
-        run: |
-          echo "## Build Summary for ${{ matrix.target }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version**: ${{ steps.get-version-unix.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Target**: ${{ matrix.target }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Architecture**: ${{ matrix.arch }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Distro**: ${{ matrix.distro || 'macOS' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Python**: ${{ matrix.python-version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Runner**: ${{ matrix.runner }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Artifact**: ${ARTIFACT_NAME:-'Not found'}" >> $GITHUB_STEP_SUMMARY
-
-      - name: Clean up (Windows)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && startsWith(matrix.target, 'windows-')
-        run: |
-          Remove-Item -Path "dist\*.*" -Recurse -Force
-          Remove-Item -Path "build\*.*" -Recurse -Force
-          Remove-Item -Path "dwellpy\__pycache__\*.*" -Recurse -Force
-          Remove-Item -Path "dwellpy\*.spec" -Force
-
-      - name: Clean up (Unix)
-        if: (steps.final-check.outputs.should_run == 'true' || steps.final-check-unix.outputs.should_run == 'true') && (startsWith(matrix.target, 'linux-') || startsWith(matrix.target, 'macos-'))
-        shell: bash
-        run: |
-          rm -rf dist/* || true
-          rm -rf build/* || true
-          rm -rf dwellpy/__pycache__/* || true
-          rm -f dwellpy/*.spec || true
+          {
+            echo "## Build Summary for ${{ matrix.target }}"
+            echo "- **Version**: $VERSION"
+            echo "- **Target**: ${{ matrix.target }}"
+            echo "- **Python**: $PYTHON_VERSION"
+            echo "- **Runner**: ${{ runner.os }} ${{ runner.arch }}"
+            echo "- **Artifact**: ${ARTIFACT_NAME:-not found}"
+          } >> "$GITHUB_STEP_SUMMARY"
