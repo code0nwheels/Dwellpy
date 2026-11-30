@@ -91,9 +91,6 @@ class ComponentInitializer:
         # Connect managers to UI
         ui.connect_managers(components['settings_manager'], exit_manager)
         
-        # Register exit manager command with button manager
-        components['button_manager'].register_command("EXIT", exit_manager.show_exit_dialog)
-        
         # Register settings manager command with button manager
         components['button_manager'].register_command(
             "SETUP", 
@@ -110,18 +107,6 @@ class ComponentInitializer:
         """Connect all application components together."""
         self.logger.info("Connecting application components...")
         
-        # Connect UI to managers
-        ui.connect_managers(components['settings_manager'], components['exit_manager'])
-        
-        # Register settings manager command with button manager
-        components['button_manager'].register_command(
-            "SETUP", 
-            lambda: components['settings_manager'].open_setup(
-                components['button_manager'], 
-                ui.window
-            )
-        )
-        
         # Setup input callback for position updates
         components['input_manager'].on_position_update = self._create_position_update_callback(
             components['detector'], ui
@@ -129,6 +114,10 @@ class ComponentInitializer:
         
         # Give input manager reference to UI for scroll widget updates
         components['input_manager'].ui_manager = ui
+
+        # Never slow polling down while a dwell is being timed
+        detector = components['detector']
+        components['input_manager'].can_idle = lambda: not detector.is_pending
         
         self.logger.info("Component connections established")
     
@@ -162,7 +151,7 @@ class ComponentInitializer:
             """
             Handle new mouse position data at regular intervals.
             
-            This method is called by the InputManager every 100ms with the
+            This method is called by the InputManager on each polling tick with the
             current mouse position. It processes the position through the dwell
             detection algorithm and handles any dwell events.
             

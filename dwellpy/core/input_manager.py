@@ -1,168 +1,116 @@
 """Input manager for the Dwellpy application."""
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal, QThread
-from pynput.mouse import Controller
-from ..utils.coordinate_manager import get_cursor_position_tuple
+import logging
 import time
 
-class InputWorker(QObject):
-    """
-    Worker object that runs in a separate thread to poll for mouse position.
-    It emits a signal when the position changes.
-    """
-    position_changed = pyqtSignal(tuple)
+from PyQt6.QtCore import QTimer
 
-    def __init__(self, poll_interval=0.02):
-        super().__init__()
-        self.mouse = Controller()
-        self._running = False
-        self.poll_interval = poll_interval
-        self.last_position = None
+from ..utils.coordinate_manager import get_cursor_position_tuple
 
-    def run(self):
-        """Main worker loop."""
-        self._running = True
-        while self._running:
-            try:
-                # Use coordinate manager for DPI-aware positioning
-                pos = get_cursor_position_tuple()
-                if pos != self.last_position:
-                    self.last_position = pos
-                    self.position_changed.emit(pos)
-            except Exception:
-                # Fallback to pynput if coordinate manager fails
-                try:
-                    pos = self.mouse.position
-                    if pos != self.last_position:
-                        self.last_position = pos
-                        self.position_changed.emit(pos)
-                except:
-                    # This can happen if the mouse controller has issues
-                    pass
-            time.sleep(self.poll_interval)
+logger = logging.getLogger(__name__)
 
-    def stop(self):
-        """Stop the worker loop."""
-        self._running = False
 
 class InputManager:
     """
-    Manages mouse position tracking in a background thread and provides
-    updates to the main application at a controlled interval.
+    Polls the cursor position on the GUI thread and feeds it to the rest of
+    the application.
+
+    The timer always ticks at the normal interval so cursor movement is
+    noticed promptly. When the cursor has been still for a while *and* no
+    dwell is being timed, the manager goes idle: it keeps sampling, but only
+    notifies listeners once per idle interval to save work.
     """
-    def __init__(self):
+
+    def __init__(self, position_source=get_cursor_position_tuple, clock=time.monotonic):
         self.on_position_update = None
         self.ui_manager = None
-        self._latest_position = None
-        
+        # Optional callable returning True when it is safe to go idle
+        # (i.e. no dwell is currently being timed).
+        self.can_idle = None
+
+        self._position_source = position_source
+        self._clock = clock
+
         # Adaptive polling state
         self.idle_count = 0
         self.last_processed_position = None
+        self._last_notify_time = None
         self.normal_interval = 100  # ms
         self.idle_interval = 500    # ms
-        self.idle_threshold = 10    # frames (= 1 second at 100ms)
+        self.idle_threshold = 10    # unchanged ticks before going idle
 
-        # Setup worker and thread for high-frequency polling
-        self.thread = QThread()
-        self.worker = InputWorker()
-        self.worker.moveToThread(self.thread)
-        self.worker.position_changed.connect(self._cache_position)
-        self.thread.started.connect(self.worker.run)
-        
-        # Setup a timer on the main thread to process updates at a fixed rate
+        # Timer on the GUI thread; QCursor must only be read from there.
         self.processing_timer = QTimer()
-        self.processing_timer.setInterval(self.normal_interval)  # Process updates every 100ms initially
-        self.processing_timer.timeout.connect(self._process_latest_position)
-            
-    def _cache_position(self, position: tuple[int, int]):
-        """Cache the most recent position from the worker thread."""
-        self._latest_position = position
+        self.processing_timer.setInterval(self.normal_interval)
+        self.processing_timer.timeout.connect(self._tick)
 
-    def _process_latest_position(self):
-        """
-        Process the cached mouse position. This is called by the QTimer
-        on the main thread.
-        """
-        if self._latest_position is None:
+    def _tick(self):
+        """Sample the cursor and notify listeners. Runs on the GUI thread."""
+        try:
+            position = self._position_source()
+        except Exception:
+            logger.exception("Could not read the cursor position")
             return
-            
-        # Check if the position is unchanged compared to the last processed position
-        position_changed = self._latest_position != self.last_processed_position
-        
-        # Manage the idle state and polling interval
-        if position_changed:
-            # Mouse has moved, reset idle counter and ensure normal polling rate
+        if position is None:
+            return
+
+        now = self._clock()
+
+        if position != self.last_processed_position:
             self.idle_count = 0
-            if self.processing_timer.interval() != self.normal_interval:
-                self.processing_timer.setInterval(self.normal_interval)
         else:
-            # Mouse hasn't moved, increment idle counter
             self.idle_count += 1
-            # If we've been idle for a while and haven't already switched to idle rate
-            if self.idle_count >= self.idle_threshold and self.processing_timer.interval() != self.idle_interval:
-                self.processing_timer.setInterval(self.idle_interval)
-        
-        # Store the current position as the last processed position
-        self.last_processed_position = self._latest_position
-            
+        self.last_processed_position = position
+
+        if self.is_idle() and self._last_notify_time is not None:
+            # Idle: only notify once per idle interval
+            if (now - self._last_notify_time) * 1000 < self.idle_interval:
+                return
+        self._last_notify_time = now
+
         # Notify the dwell detector
         if self.on_position_update:
-            self.on_position_update(self._latest_position)
-        
+            self.on_position_update(position)
+
         # Notify the UI manager for widget updates
         if self.ui_manager:
-            # These methods should be thread-safe or queued by Qt's event loop
-            # if they perform UI updates.
-            self.ui_manager.update_movement_detection(self._latest_position)
-            self.ui_manager.update_scroll_widget_position(self._latest_position)
-            self.ui_manager.update_menu_widget_position(self._latest_position)
-        
+            self.ui_manager.update_movement_detection(position)
+            self.ui_manager.update_scroll_widget_position(position)
+            self.ui_manager.update_menu_widget_position(position)
+
     def start(self):
-        """Start the background polling thread and the processing timer."""
-        if not self.thread.isRunning():
-            self.thread.start()
+        """Start polling."""
         self.processing_timer.start()
-        
+
     def stop(self):
-        """Stop the thread and the timer."""
-        if self.thread.isRunning():
-            self.worker.stop()
-            self.thread.quit()
-            self.thread.wait()
+        """Stop polling."""
         self.processing_timer.stop()
 
     def configure_adaptive_polling(self, normal_interval=100, idle_interval=500, idle_threshold=10):
         """
         Configure the adaptive polling parameters.
-        
+
         Args:
-            normal_interval (int): The polling interval in milliseconds when the user is active
-            idle_interval (int): The polling interval in milliseconds when the user is idle
-            idle_threshold (int): The number of frames of no movement before switching to idle rate
+            normal_interval (int): Sampling interval in milliseconds
+            idle_interval (int): Notification interval in milliseconds while idle
+            idle_threshold (int): Unchanged samples before going idle
         """
-        self.normal_interval = normal_interval
-        self.idle_interval = idle_interval
-        self.idle_threshold = idle_threshold
-        
-        # Update current timer interval if necessary
-        if self.idle_count < self.idle_threshold:
-            self.processing_timer.setInterval(self.normal_interval)
-        else:
-            self.processing_timer.setInterval(self.idle_interval)
-    
+        self.normal_interval = max(10, int(normal_interval))
+        self.idle_interval = max(self.normal_interval, int(idle_interval))
+        self.idle_threshold = max(1, int(idle_threshold))
+        self.processing_timer.setInterval(self.normal_interval)
+
     def is_idle(self):
         """
-        Return whether the system currently considers the user to be idle.
-        
-        Returns:
-            bool: True if idle, False if active
+        True when the cursor has been still long enough and nothing is
+        waiting on timely updates.
         """
-        return self.idle_count >= self.idle_threshold
-    
-    def reset_idle_state(self):
-        """
-        Force a reset of the idle state, useful when the application responds
-        to external events and wants to ensure normal polling rate.
-        """
-        self.idle_count = 0
-        self.processing_timer.setInterval(self.normal_interval)
+        if self.idle_count < self.idle_threshold:
+            return False
+        if self.can_idle is not None:
+            try:
+                return bool(self.can_idle())
+            except Exception:
+                logger.exception("can_idle callback failed")
+                return False
+        return True

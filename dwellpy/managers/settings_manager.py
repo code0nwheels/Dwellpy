@@ -130,7 +130,6 @@ class SettingsManager:
 			MAX_DWELL_TIME
 		)
 		self.dwell_detector.dwell_time = dwell_time
-		self.dwell_detector.click_time = int(dwell_time / 0.1)
 		
 		self.logger.info(f"Applied settings to detector: move_limit={move_limit}px, dwell_time={dwell_time}s")
 		
@@ -247,7 +246,6 @@ class SettingsManager:
 		clamped_value = clamp_value(value, MIN_DWELL_TIME, MAX_DWELL_TIME)
 		self.settings['dwell_time'] = clamped_value
 		self.dwell_detector.dwell_time = clamped_value
-		self.dwell_detector.click_time = int(clamped_value / 0.1)
 		self.logger.info(f"Dwell time updated to: {clamped_value}s")
 	
 	def update_transparency_enabled(self, enabled: bool) -> None:
