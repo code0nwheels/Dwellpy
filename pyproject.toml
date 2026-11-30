@@ -30,6 +30,15 @@ classifiers = [
 dependencies = [
     "PyQt6>=6.4.0",
     "pynput>=1.7.6",
+    "psutil>=5.9.0",
+    "pywin32>=305; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-qt>=4.2",
+    "ruff>=0.4",
 ]
 
 [project.urls]
@@ -52,6 +61,18 @@ include = ["dwellpy*"]
 
 [tool.setuptools.package-data]
 dwellpy = [
-    "config/*.json",
-    "docs/*.md"
+    "assets/icons/*",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyqt6"
+
+[tool.ruff]
+target-version = "py39"
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+# Deliberately narrow for now: syntax errors and pyflakes only.
+select = ["E9", "F"]
+
