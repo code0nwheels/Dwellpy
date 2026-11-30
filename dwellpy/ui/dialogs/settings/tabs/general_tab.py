@@ -109,10 +109,8 @@ class GeneralTab:
         # Dropdown below the label
         self.dialog.expansion_direction_combo = QComboBox()
         self.dialog.expansion_direction_combo.addItem("Auto (detects available space)", "auto")
-        self.dialog.expansion_direction_combo.addItem("Expand Up", "up")
-        self.dialog.expansion_direction_combo.addItem("Expand Down", "down")
-        self.dialog.expansion_direction_combo.addItem("Expand Left", "left")
-        self.dialog.expansion_direction_combo.addItem("Expand Right", "right")
+        self.dialog.expansion_direction_combo.addItem("Horizontal (row)", "horizontal")
+        self.dialog.expansion_direction_combo.addItem("Vertical (column)", "vertical")
         
         # Set current value
         current_direction = self.settings_manager.get_setting('expansion_direction', 'auto')

@@ -12,9 +12,28 @@ from ..config.constants import (
 	MIN_TRANSPARENCY, MAX_TRANSPARENCY,
 	WIDGET_APPEARANCE_DELAY_MIN, WIDGET_APPEARANCE_DELAY_MAX,
 	WIDGET_UNLOCK_THRESHOLD_MIN, WIDGET_UNLOCK_THRESHOLD_MAX,
-	MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX
+	MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX,
+	EXPANSION_DIRECTIONS, DEFAULT_EXPANSION_DIRECTION
 )
-from ..utils.helpers import get_settings_file_path, get_screen_center, clamp_value
+from ..config.settings_schema import sanitize_settings
+from ..utils.helpers import (
+	get_settings_file_path, get_legacy_settings_file_path, get_screen_center, clamp_value
+)
+
+# How long to wait after the last change before writing settings to disk.
+# Dragging a slider changes a setting many times a second.
+SAVE_DEBOUNCE_MS = 400
+
+
+def normalize_expansion_direction(direction: Any) -> str:
+	"""Map any stored expansion direction onto one the toolbar supports.
+
+	Older builds offered up/down/left/right in the settings dialog even though
+	the toolbar only lays out horizontally or vertically.
+	"""
+	legacy = {'up': 'vertical', 'down': 'vertical', 'left': 'horizontal', 'right': 'horizontal'}
+	direction = legacy.get(direction, direction)
+	return direction if direction in EXPANSION_DIRECTIONS else DEFAULT_EXPANSION_DIRECTION
 from ..ui.dialogs.settings_dialog import SettingsDialog
 
 
@@ -29,15 +48,21 @@ class SettingsManager:
 	- Managing the settings UI dialog
 	"""
 	
-	def __init__(self, dwell_detector):
+	def __init__(self, dwell_detector, settings_file: Optional[str] = None,
+				 legacy_settings_file: Optional[str] = None):
 		"""
 		Initialize the settings manager.
 		
 		Args:
 			dwell_detector: The DwellDetector instance to configure
+			settings_file: Override for the settings file location (used by tests)
+			legacy_settings_file: Override for the pre-migration location (used by tests)
 		"""
 		self.logger = logging.getLogger(__name__)
 		self.dwell_detector = dwell_detector
+		self._settings_file = settings_file
+		self._legacy_settings_file = legacy_settings_file
+		self._save_timer = None
 		self.settings_dialog: Optional[SettingsDialog] = None
 		
 		# Initialize settings with defaults
@@ -82,9 +107,22 @@ class SettingsManager:
 		self.settings[key] = value
 		self.logger.debug(f"Setting changed: {key} = {value} (was: {old_value})")
 		
-		# Immediately apply and save the setting
+		# Apply immediately; write to disk shortly afterwards
 		self.apply_setting(key, value)
-		self.save_settings()
+		self._schedule_save()
+
+	def _schedule_save(self) -> None:
+		"""Save soon, coalescing bursts of changes into one write."""
+		from PyQt6.QtCore import QCoreApplication, QTimer
+		if QCoreApplication.instance() is None:
+			# No event loop to run a timer on (e.g. unit tests)
+			self.save_settings()
+			return
+		if self._save_timer is None:
+			self._save_timer = QTimer()
+			self._save_timer.setSingleShot(True)
+			self._save_timer.timeout.connect(self.save_settings)
+		self._save_timer.start(SAVE_DEBOUNCE_MS)
 	
 	def apply_setting(self, key: str, value: Any) -> None:
 		"""Apply a single setting immediately."""
@@ -96,7 +134,7 @@ class SettingsManager:
 			'scroll_enabled': self.update_scroll_enabled,
 			'scroll_speed': self.update_scroll_speed,
 			'visible_clicks_enabled': self.update_visible_clicks_enabled,
-			'active_on_launch': self.update_default_active,
+			'default_active': self.update_default_active,
 			'contract_ui_enabled': self.update_contract_ui_enabled,
 			'expansion_direction': self.update_expansion_direction,
 			'auto_start_enabled': lambda val: self.update_auto_start_enabled(val)[0],
@@ -105,11 +143,8 @@ class SettingsManager:
 			'menu_item_size': self.update_menu_item_size,
 		}
 		
-		# Apply click colors immediately if UI manager is available
-		if key.startswith('click_color_') and self.ui_manager and hasattr(self.ui_manager, 'click_feedback'):
-			self.ui_manager.click_feedback.update_color(key.replace('click_color_', ''), value)
-			return
-		
+		# Click colours need no apply step: the feedback widget reads the
+		# 'click_color_*' settings each time it draws.
 		if key in apply_map:
 			apply_map[key](value)
 	
@@ -139,51 +174,93 @@ class SettingsManager:
 	
 	def get_settings_file_path(self) -> str:
 		"""Get the path to the settings file."""
-		return get_settings_file_path(SETTINGS_FILENAME)
+		return self._settings_file or get_settings_file_path(SETTINGS_FILENAME)
+
+	def get_legacy_settings_file_path(self) -> str:
+		"""Get the path older versions used (next to the application)."""
+		return self._legacy_settings_file or get_legacy_settings_file_path(SETTINGS_FILENAME)
 	
 	def load_settings(self) -> None:
-		"""Load settings from JSON file and apply them."""
+		"""Load settings from JSON file, validating every value."""
 		settings_file = self.get_settings_file_path()
-		self.logger.info(f"Loading settings from: {settings_file}")
-		
-		try:
-			if os.path.exists(settings_file):
-				with open(settings_file, 'r', encoding='utf-8') as f:
-					loaded_settings = json.load(f)
-				
-				# Update settings with loaded values
-				for key, value in loaded_settings.items():
-					if key in DEFAULT_SETTINGS:  # Only load known settings
-						self.settings[key] = value
-				
-				self.logger.info(f"Successfully loaded {len(loaded_settings)} settings")
+		source = settings_file
+		migrating = False
+
+		if not os.path.exists(settings_file):
+			legacy_file = self.get_legacy_settings_file_path()
+			if os.path.exists(legacy_file) and os.path.abspath(legacy_file) != os.path.abspath(settings_file):
+				source = legacy_file
+				migrating = True
 			else:
-				# Set default position near screen center for new installations
-				center_x, center_y = get_screen_center()
-				self.settings['window_position'] = (center_x - 150, center_y - 25)
-				self.logger.info("No existing settings file found, using defaults")
-				
-		except Exception as e:
-			# Reset to defaults on error
+				source = None
+
+		if source is None:
+			# Set default position near screen center for new installations
 			self.settings = DEFAULT_SETTINGS.copy()
-			self.logger.error(f"Error loading settings: {e}", exc_info=True)
-			self.logger.info("Reset to default settings due to error")
+			center_x, center_y = get_screen_center()
+			self.settings['window_position'] = (center_x - 150, center_y - 25)
+			self.logger.info("No existing settings file found, using defaults")
+			return
+
+		self.logger.info(f"Loading settings from: {source}")
+		try:
+			with open(source, 'r', encoding='utf-8') as f:
+				loaded_settings = json.load(f)
+		except (OSError, ValueError) as e:
+			# Unreadable or corrupt: keep a copy for the user, then use defaults
+			self.logger.error(f"Could not read settings from {source}: {e}")
+			self._backup_corrupt_file(source)
+			self.settings = DEFAULT_SETTINGS.copy()
+			center_x, center_y = get_screen_center()
+			self.settings['window_position'] = (center_x - 150, center_y - 25)
+			return
+
+		self.settings, problems = sanitize_settings(loaded_settings)
+		for problem in problems:
+			self.logger.warning(f"Settings: {problem}")
+		self.logger.info(f"Loaded settings ({len(problems)} adjustment(s))")
+
+		if migrating:
+			self.logger.info(f"Migrating settings from {source} to {settings_file}")
+			self.save_settings()
+
+	def _backup_corrupt_file(self, path: str) -> None:
+		"""Keep a corrupt settings file aside instead of silently overwriting it."""
+		try:
+			os.replace(path, path + ".corrupt")
+			self.logger.info(f"Kept the unreadable settings file as {path}.corrupt")
+		except OSError as e:
+			self.logger.warning(f"Could not set aside corrupt settings file: {e}")
 	
 	def save_settings(self) -> None:
-		"""Save current settings to JSON file."""
+		"""Save current settings to JSON file (atomically)."""
+		if self._save_timer is not None:
+			self._save_timer.stop()
+
 		settings_file = self.get_settings_file_path()
+		temp_file = settings_file + ".tmp"
 		
 		try:
 			# Ensure directory exists
 			os.makedirs(os.path.dirname(settings_file), exist_ok=True)
 			
-			with open(settings_file, 'w', encoding='utf-8') as f:
+			# Write to a temporary file and swap it in, so a crash mid-write
+			# can never leave a truncated settings file behind.
+			with open(temp_file, 'w', encoding='utf-8') as f:
 				json.dump(self.settings, f, indent=2)
+				f.flush()
+				os.fsync(f.fileno())
+			os.replace(temp_file, settings_file)
 			
-			self.logger.info(f"Settings saved to: {settings_file}")
+			self.logger.debug(f"Settings saved to: {settings_file}")
 				
 		except Exception as e:
 			self.logger.error(f"Error saving settings: {e}", exc_info=True)
+			try:
+				if os.path.exists(temp_file):
+					os.remove(temp_file)
+			except OSError:
+				pass
 	
 	def open_setup(self, button_manager, parent_window=None) -> None:
 		"""
@@ -387,18 +464,15 @@ class SettingsManager:
 		Args:
 			direction: Expansion direction ('auto', 'horizontal', 'vertical')
 		"""
-		valid_directions = ['auto', 'horizontal', 'vertical']
+		direction = normalize_expansion_direction(direction)
+		self.settings['expansion_direction'] = direction
 		
-		if direction in valid_directions:
-			self.settings['expansion_direction'] = direction
-			
-			# Apply expansion direction change immediately if UI manager is available
-			if self.ui_manager:
-				self.ui_manager.apply_expansion_settings()
-			
-			self.logger.info(f"UI expansion direction updated to: {direction}")
-		else:
-			self.logger.warning(f"Invalid expansion direction: {direction}")
+		# Apply expansion direction change immediately if UI manager is available
+		contraction_manager = getattr(self.ui_manager, 'contraction_manager', None)
+		if contraction_manager is not None:
+			contraction_manager.apply_expansion_settings()
+		
+		self.logger.info(f"UI expansion direction updated to: {direction}")
 	
 	def update_auto_start_enabled(self, enabled: bool) -> tuple[bool, str]:
 		"""
@@ -479,9 +553,8 @@ class SettingsManager:
 						# Running as PyInstaller executable
 						executable_path = sys.executable
 					else:
-						# Running as Python script - use python with the main script
-						main_script = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'main.py')
-						executable_path = f"{sys.executable} {main_script}"
+						# Running from source or a pip install
+						executable_path = f"{sys.executable} -m dwellpy"
 					
 					autostart_content = f"""[Desktop Entry]
 Type=Application
@@ -525,7 +598,12 @@ Keywords=accessibility;dwell;click;motor;disability;
 		"""
 		import os
 		import sys
-		import win32com.client
+		try:
+			import win32com.client
+		except ImportError:
+			message = "Auto-start needs the 'pywin32' package, which is not installed."
+			self.logger.error(message)
+			return False, message
 		
 		task_name = "Dwellpy"
 		try:
@@ -730,9 +808,8 @@ Keywords=accessibility;dwell;click;motor;disability;
 					executable_path = sys.executable
 					program_arguments = [executable_path]
 				else:
-					# Running as Python script - use python with the main script
-					main_script = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'main.py')
-					program_arguments = [sys.executable, main_script]
+					# Running from source or a pip install
+					program_arguments = [sys.executable, '-m', 'dwellpy']
 				
 				# Create launch agent plist data
 				plist_data = {
@@ -758,9 +835,12 @@ Keywords=accessibility;dwell;click;motor;disability;
 					self.logger.info(f"Auto-start disabled: removed Launch Agent {plist_path}")
 				else:
 					self.logger.info(f"Auto-start disabled: Launch Agent {plist_path} was not found (already disabled)")
+			return True, ""
 					
 		except Exception as e:
-			self.logger.error(f"Error applying macOS auto-start setting: {e}", exc_info=True)
+			error_message = f"Error applying macOS auto-start setting: {e}"
+			self.logger.error(error_message, exc_info=True)
+			return False, error_message
 	
 	def reset_to_defaults(self) -> None:
 		"""Reset all settings to their default values."""

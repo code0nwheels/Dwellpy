@@ -12,72 +12,14 @@ import time
 import os
 import sys
 
-# Updated imports for new structure
-try:
-    from ..config.constants import (
-        Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS, Fonts,
-        CONTRACT_DELAY, EXPAND_DELAY, CONTRACT_BUTTON_SIZE, CONTRACT_BUTTON_TEXT,
-        EXPANSION_DIRECTIONS, DEFAULT_EXPANSION_DIRECTION, SCREEN_EDGE_MARGIN,
-        WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING
-    )
-    from ..utils.helpers import get_asset_path
-    from ..utils.coordinate_manager import get_cursor_position, get_cursor_position_tuple, get_screen_at_cursor
-except ImportError:
-    # Fallback constants for testing
-    class Colors:
-        DARK_BG = "#1e1e1e"
-        DARK_BUTTON_BG = "#2d2d2d"
-        TEXT_COLOR = "#ffffff"
-        BLUE_ACCENT = "#0078d7"
-        GREEN_ACCENT = "#2ecc71"
-        RED_ACCENT = "#e74c3c"
-        BORDER_COLOR = "#3c3c3c"
-        DISABLED_TEXT = "#999999"
-        BLUE_HOVER = "#0069c0"
-        GREEN_HOVER = "#27ae60"
-        RED_HOVER = "#d63031"
-    
-    BUTTON_SIZE = (55, 55)
-    LAYOUT_MARGIN = 2
-    LAYOUT_SPACING = 2
-    BORDER_RADIUS = 5
-    
-    # UI Contraction fallback constants
-    CONTRACT_DELAY = 1000
-    EXPAND_DELAY = 100
-    CONTRACT_BUTTON_SIZE = (40, 40)
-    CONTRACT_BUTTON_TEXT = "≡"
-    EXPANSION_DIRECTIONS = ['auto', 'horizontal', 'vertical']
-    DEFAULT_EXPANSION_DIRECTION = 'auto'
-    SCREEN_EDGE_MARGIN = 50
-    WIDGET_UNLOCK_THRESHOLD_DEFAULT = 150
-    
-    def get_asset_path(asset_name):
-        """Fallback get_asset_path function"""
-        import sys
-        import os
-        if getattr(sys, 'frozen', False):
-            base_path = sys._MEIPASS
-        else:
-            base_path = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        return os.path.join(base_path, 'assets', 'icons', asset_name)
-    
-    # Fallback coordinate manager functions
-    def get_cursor_position():
-        from PyQt6.QtGui import QCursor
-        return QCursor.pos()
-    
-    def get_cursor_position_tuple():
-        from PyQt6.QtGui import QCursor
-        pos = QCursor.pos()
-        return (pos.x(), pos.y())
-    
-    def get_screen_at_cursor():
-        from PyQt6.QtWidgets import QApplication
-        app = QApplication.instance()
-        if app:
-            return app.primaryScreen()
-        return None
+from ..config.constants import (
+    Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
+    CONTRACT_DELAY, EXPAND_DELAY, CONTRACT_BUTTON_SIZE, CONTRACT_BUTTON_TEXT,
+    EXPANSION_DIRECTIONS, DEFAULT_EXPANSION_DIRECTION, SCREEN_EDGE_MARGIN,
+    WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING, MENU_ITEM_SIZE_DEFAULT
+)
+from ..utils.helpers import get_asset_path
+from ..utils.coordinate_manager import get_cursor_position, get_cursor_position_tuple, get_screen_at_cursor
 
 
 class DwellClickerUI:
@@ -279,6 +221,9 @@ class DwellClickerUI:
         
         # Apply menu widget settings AFTER setting the active state
         self.apply_menu_settings()
+
+        # Restore the saved menu icon size
+        self.update_menu_item_size(self.settings_manager.get_setting('menu_item_size', MENU_ITEM_SIZE_DEFAULT))
         
         # Apply widget appearance settings
         self.apply_widget_appearance_settings()
@@ -835,7 +780,7 @@ class DwellClickerUI:
             return
             
         # Execute the appropriate command via button manager
-            self.button_manager.execute_command(button_id)
+        self.button_manager.execute_command(button_id)
     
     def on_button_hover(self, button_id, event):
         """Handle when mouse hovers over a button - visual feedback only."""
@@ -914,7 +859,8 @@ class DwellClickerUI:
             self.release_held_drag()
         
         self.update_button_states()
-          # Reset movement state when toggling - start with widgets hidden to respect appearance delay
+
+        # Reset movement state when toggling - start with widgets hidden to respect appearance delay
         if self.is_active:
             # When activating, start with widgets hidden so they appear after the configured delay
             self.widgets_hidden_for_movement = True
@@ -923,7 +869,7 @@ class DwellClickerUI:
             self.widgets_hidden_for_movement = False
         
         # Update contracted button text if UI is contracted
-            self.contraction_manager.update_contracted_button_state()
+        self.contraction_manager.update_contracted_button_state()
         
         # Apply scroll settings which will show/hide widget based on active state
         self.apply_scroll_settings()
@@ -997,6 +943,12 @@ class DwellClickerUI:
             # After triggering, reset hover to prevent immediate re-triggering
             self.menu_hover = None
             # Don't reset mode for menu widget selections (same as main UI buttons)
+            return
+
+        # Resting on the menu's hamburger or the empty part of the expanded
+        # menu is not a click: the menu window is input-transparent, so a
+        # click here would land on whatever application is underneath.
+        if self.menu_hover in ('hamburger', 'expanded'):
             return
 
         # Stop scrolling if we've moved away from the scroll widget
@@ -1286,7 +1238,8 @@ class DwellClickerUI:
                     menu_widget_y = int(cursor_y + stack_distance + self.scroll_widget.height() + 5)
                     
                 else:
-                    # More space above - stack both widgets above cursor (scroll still on top)                    menu_widget_x = int(cursor_x - self.menu_widget.width() // 2)
+                    # More space above - stack both widgets above cursor (scroll still on top)
+                    menu_widget_x = int(cursor_x - self.menu_widget.width() // 2)
                     menu_widget_y = int(cursor_y - stack_distance - self.menu_widget.height())
                     
                     scroll_widget_x = int(cursor_x - self.scroll_widget.width() // 2)

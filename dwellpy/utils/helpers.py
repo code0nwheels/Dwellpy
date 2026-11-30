@@ -49,9 +49,21 @@ def get_application_directory() -> str:
         return os.getcwd()  # Fallback to current directory
 
 
+def get_user_data_directory() -> str:
+    """
+    Get the per-user directory for Dwellpy's writable files.
+
+    This is the parent of the log directory (e.g. %APPDATA%\\Dwellpy on
+    Windows). Unlike the application directory it is always writable and
+    survives updates.
+    """
+    from .logging_config import get_log_directory
+    return str(get_log_directory().parent)
+
+
 def get_settings_file_path(filename: str = "dwell_settings.json") -> str:
     """
-    Get the full path to a settings file.
+    Get the full path to a settings file in the per-user data directory.
     
     Args:
         filename: Name of the settings file
@@ -59,8 +71,16 @@ def get_settings_file_path(filename: str = "dwell_settings.json") -> str:
     Returns:
         str: Full path to the settings file
     """
-    base_dir = get_application_directory()
-    return os.path.join(base_dir, filename)
+    return os.path.join(get_user_data_directory(), filename)
+
+
+def get_legacy_settings_file_path(filename: str = "dwell_settings.json") -> str:
+    """
+    Where older versions kept the settings file: next to the application.
+
+    Only read from, to carry existing settings over to the per-user directory.
+    """
+    return os.path.join(get_application_directory(), filename)
 
 
 def calculate_opacity_from_transparency(transparency_percent: int) -> float:

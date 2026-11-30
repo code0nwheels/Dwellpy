@@ -533,7 +533,8 @@ class ScrollWidget(QWidget):
             except:
                 pass
         else:
-            # Stop any active scrolling when deactivated            self.stop_scrolling()
+            # Stop any active scrolling when deactivated
+            self.stop_scrolling()
             self._set_hover(None)
             # Hide the widget when deactivated
             self.hide()

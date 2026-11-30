@@ -69,7 +69,7 @@ def create_linux_desktop_file() -> None:
             icon_path = str(permanent_icon_path)
         else:
             # Development mode
-            exec_path = f"python {os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'main.py'))}"
+            exec_path = f"{sys.executable} -m dwellpy"
             icon_path = os.path.abspath(get_asset_path("Dwellpy.png"))
         
         # Desktop file content

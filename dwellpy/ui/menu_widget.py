@@ -523,7 +523,8 @@ class MenuWidget(QWidget):
     def trigger_menu_item(self, item_id):
         """Trigger a menu item action."""
         if item_id and item_id != 'hamburger' and item_id != 'expanded':
-            self.menu_item_triggered.emit(item_id)            # Don't contract menu after selection - keep it expanded
+            self.menu_item_triggered.emit(item_id)
+            # Don't contract menu after selection - keep it expanded
             # self._set_expanded(False)
             # self._set_hover(None)
     
