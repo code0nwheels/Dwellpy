@@ -444,35 +444,53 @@ class ScrollWidget(QWidget):
             self.scroll_timer.stop()
             self.update()  # Update appearance
         
+    def _pynput_scroll(self):
+        """Scroll at the current cursor via pynput (no coordinates involved)."""
+        try:
+            if self.scroll_direction == 'up':
+                self.mouse.scroll(0, self.scroll_amount)
+            else:  # 'down'
+                self.mouse.scroll(0, -self.scroll_amount)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _get_win32_cursor_pos():
+        """Cursor position in physical pixels, as Win32 sees it.
+
+        WindowFromPoint and the WM_MOUSEWHEEL lParam expect physical
+        coordinates in this per-monitor-DPI-aware process. QCursor.pos()
+        returns Qt logical coordinates (physical / devicePixelRatio), which
+        only match at 100% scaling.
+        """
+        import ctypes
+        from ctypes import wintypes
+        point = wintypes.POINT()
+        if not ctypes.windll.user32.GetCursorPos(ctypes.byref(point)):
+            raise OSError("GetCursorPos failed")
+        return point.x, point.y
+
     def _perform_scroll(self):
         """Perform a single scroll action."""
         self._scroll_count += 1
-        
-        # Platform-specific scrolling
-        if sys.platform == "darwin":
-            # macOS: Use pynput scrolling (more reliable than trying to use macOS APIs)
-            try:
-                if self.scroll_direction == 'up':
-                    self.mouse.scroll(0, self.scroll_amount)
-                else:  # 'down'
-                    self.mouse.scroll(0, -self.scroll_amount)
-            except Exception as e:
-                # If scrolling fails, just pass silently
-                pass
+
+        if sys.platform != "win32":
+            # macOS and Linux: pynput sends a wheel event at the current
+            # cursor, so there are no coordinates to get wrong.
+            self._pynput_scroll()
         else:
             # Windows: Use Windows API for scrolling
             try:
                 import ctypes
                 from ctypes import wintypes
-                
-                # Get the current cursor position using coordinate manager for consistency
+
+                # Physical cursor position - must match WindowFromPoint's space
                 try:
-                    qt_pos = self._get_qt_cursor_position()
-                    cursor_pos = (qt_pos.x(), qt_pos.y())
-                except:
-                    # Fallback to pynput
+                    cursor_pos = self._get_win32_cursor_pos()
+                except Exception:
+                    # Fallback to pynput (also physical on Windows)
                     cursor_pos = self.mouse.position
-                
+
                 # Windows API constants for mouse wheel
                 WM_MOUSEWHEEL = 0x020A
                 WHEEL_DELTA = 120  # Standard wheel delta
@@ -495,16 +513,9 @@ class ScrollWidget(QWidget):
                     
                     user32.PostMessageW(hwnd, WM_MOUSEWHEEL, wparam, lparam)
                     
-            except Exception as e:
+            except Exception:
                 # Fallback to pynput scrolling if Windows API fails
-                try:
-                    if self.scroll_direction == 'up':
-                        self.mouse.scroll(0, self.scroll_amount)
-                    else:  # 'down'
-                        self.mouse.scroll(0, -self.scroll_amount)
-                except Exception as fallback_error:
-                    # If both methods fail, just pass silently
-                    pass
+                self._pynput_scroll()
         
     def set_active(self, active):
         """Set the active state of the scroll widget."""

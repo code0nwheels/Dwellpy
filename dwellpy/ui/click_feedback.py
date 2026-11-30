@@ -122,6 +122,11 @@ class ClickFeedbackWidget(QWidget):
         
         # Connect animation finished to hide widget
         self.radius_animation.finished.connect(self.hide)
+
+        # Delayed fade-out; a member timer so a new click can cancel it
+        self.fade_timer = QTimer(self)
+        self.fade_timer.setSingleShot(True)
+        self.fade_timer.timeout.connect(self.opacity_animation.start)
         
     @pyqtProperty(float)
     def radius(self):
@@ -145,84 +150,21 @@ class ClickFeedbackWidget(QWidget):
         self._opacity = value
         self.update()
         
-    def _convert_pynput_to_qt_coords(self, pynput_pos):
-        """Convert pynput coordinates to Qt coordinates for multi-monitor consistency."""
-        try:
-            # Get the screen that contains this position
-            app = QApplication.instance()
-            if not app:
-                return QPoint(int(pynput_pos[0]), int(pynput_pos[1]))
-            
-            # First, try using Qt's cursor position as it should be more accurate
-            try:
-                qt_direct = QCursor.pos()
-                # If Qt and pynput positions are very close, prefer Qt
-                dx = abs(qt_direct.x() - pynput_pos[0])
-                dy = abs(qt_direct.y() - pynput_pos[1])
-                if dx < 10 and dy < 10:  # Within 10 pixels, use Qt directly
-                    return qt_direct
-            except:
-                pass
-            
-            # Find which screen contains the pynput position
-            target_screen = None
-            for screen in app.screens():
-                geometry = screen.geometry()
-                # Expand the geometry slightly to handle edge cases
-                expanded_geom = geometry.adjusted(-10, -10, 10, 10)
-                if (expanded_geom.x() <= pynput_pos[0] < expanded_geom.x() + expanded_geom.width() and
-                    expanded_geom.y() <= pynput_pos[1] < expanded_geom.y() + expanded_geom.height()):
-                    target_screen = screen
-                    break
-            
-            if target_screen:
-                # Account for DPI scaling
-                device_pixel_ratio = target_screen.devicePixelRatio()
-                if device_pixel_ratio != 1.0:
-                    # Get the logical geometry (what Qt thinks the screen size is)
-                    logical_geom = target_screen.geometry()
-                    
-                    # Convert pynput position to relative position on this screen
-                    relative_x = pynput_pos[0] - logical_geom.x()
-                    relative_y = pynput_pos[1] - logical_geom.y()
-                    
-                    # Apply DPI scaling
-                    scaled_x = relative_x / device_pixel_ratio
-                    scaled_y = relative_y / device_pixel_ratio
-                    
-                    # Convert back to global coordinates
-                    qt_x = logical_geom.x() + scaled_x
-                    qt_y = logical_geom.y() + scaled_y
-                    
-                    return QPoint(int(qt_x), int(qt_y))
-            
-            # If no scaling needed or screen not found, use direct conversion
-            return QPoint(int(pynput_pos[0]), int(pynput_pos[1]))
-            
-        except Exception as e:
-            print(f"ClickFeedback coordinate conversion error: {e}")
-            # Fallback to direct conversion
-            return QPoint(int(pynput_pos[0]), int(pynput_pos[1]))
-
     def show_click_feedback(self, position, click_type='left'):
         """
         Show click feedback at the specified position.
         
         Args:
-            position: Tuple (x, y) representing the click position in screen coordinates
+            position: Tuple (x, y) of the click in Qt logical screen coordinates
+                (e.g. QCursor.pos()), not pynput's physical pixels
             click_type: String indicating the type of click ('left', 'right', 'double', 'drag_down', 'drag_up', 'middle')
         """
         # Set color based on click type using settings or defaults
         self.current_color = self.get_click_color(click_type)
         
-        # Convert pynput coordinates to Qt coordinates for multi-monitor consistency
-        qt_position = self._convert_pynput_to_qt_coords(position)
-        
         # Position the widget centered on the click point
-        widget_x = qt_position.x() - self.widget_size // 2
-        widget_y = qt_position.y() - self.widget_size // 2
-        
-        # Position widget using the corrected coordinates
+        widget_x = int(position[0]) - self.widget_size // 2
+        widget_y = int(position[1]) - self.widget_size // 2
         self.move(widget_x, widget_y)
         
         # Reset animation properties
@@ -239,11 +181,12 @@ class ClickFeedbackWidget(QWidget):
         # Start animations
         self.radius_animation.stop()
         self.opacity_animation.stop()
+        self.fade_timer.stop()  # Don't let a previous click's fade cut this one short
         
         self.radius_animation.start()
         
         # Start opacity animation after delay
-        QTimer.singleShot(self.fade_start_delay, lambda: self.opacity_animation.start())
+        self.fade_timer.start(self.fade_start_delay)
         
     def paintEvent(self, event):
         """Paint the click feedback circle."""
@@ -346,7 +289,7 @@ class ClickFeedbackManager:
         Show click feedback at the specified position.
         
         Args:
-            position: Tuple (x, y) representing the click position in screen coordinates
+            position: Tuple (x, y) of the click in Qt logical screen coordinates
             click_type: String indicating the type of click
         """
         # Check if visible clicks are enabled
