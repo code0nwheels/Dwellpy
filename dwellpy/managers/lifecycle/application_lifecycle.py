@@ -20,6 +20,7 @@ class ApplicationLifecycle:
         self.app = app
         self.logger = logger
         self.running = False
+        self._cleaned_up = False
     
     def setup_application_icon(self) -> None:
         """Set application icon for taskbar (works across all OS)."""
@@ -76,11 +77,21 @@ class ApplicationLifecycle:
     
     def _cleanup(self, ui, input_manager, settings_manager, feedback_manager) -> None:
         """Clean up application resources."""
+        if self._cleaned_up:
+            return
+        self._cleaned_up = True
         self.logger.info("Starting application cleanup...")
         
         try:
             # Set running flag to false first
             self.running = False
+
+            # Never leave the mouse button held down by an unfinished dwell drag
+            if ui:
+                try:
+                    ui.release_held_drag()
+                except Exception as e:
+                    self.logger.warning(f"Error releasing held drag: {e}")
             
             # Clean up feedback manager first
             if feedback_manager:
@@ -120,7 +131,7 @@ class ApplicationLifecycle:
             # Always log shutdown
             try:
                 log_application_shutdown()
-            except:
+            except Exception:
                 pass  # Don't let logging errors prevent shutdown
     
     def stop(self, ui, input_manager, settings_manager, feedback_manager) -> None:

@@ -1,0 +1,157 @@
+"""End-to-end wiring test: build the real application objects (offscreen, with
+a fake mouse so nothing is really clicked) and drive them the way the event
+loop would."""
+
+import pytest
+from pynput.mouse import Button
+
+from dwellpy.managers.lifecycle import ComponentInitializer
+
+
+class FakeMouse:
+    position = (0, 0)
+
+    def __init__(self):
+        self.events = []
+
+    def click(self, button, count=1):
+        self.events.append(("click", button, count))
+
+    def press(self, button):
+        self.events.append(("press", button))
+
+    def release(self, button):
+        self.events.append(("release", button))
+
+    def scroll(self, dx, dy):
+        self.events.append(("scroll", dx, dy))
+
+
+@pytest.fixture
+def app(qapp, tmp_path, monkeypatch):
+    import logging
+
+    monkeypatch.setenv("DWELLPY_DATA_DIR", str(tmp_path / "data"))
+    # Keep the developer's real settings out of the test
+    monkeypatch.setattr("dwellpy.managers.settings_manager.get_legacy_settings_file_path",
+                        lambda filename="x": str(tmp_path / "legacy" / filename))
+
+    initializer = ComponentInitializer(logging.getLogger("test"))
+    components = initializer.initialize_managers()
+    mouse = FakeMouse()
+    components["click_manager"].mouse = mouse
+    components["click_manager"].min_click_interval = 0
+    ui = initializer.initialize_ui(components)
+    initializer.connect_components(ui, components)
+    initializer.configure_adaptive_polling(components["input_manager"], components["settings_manager"])
+
+    yield ui, components, mouse
+
+    ui.release_held_drag()
+    ui.cleanup_scroll_widget()
+    components["feedback_manager"].cleanup()
+    ui.window.close()
+
+
+def test_starts_inactive_and_dwell_does_nothing_until_switched_on(app):
+    ui, components, mouse = app
+    assert ui.is_active is False
+
+    ui.process_dwell_event((500, 500))
+
+    assert mouse.events == []
+
+
+def test_dwell_clicks_in_each_mode(app):
+    ui, components, mouse = app
+    ui.toggle_active()
+
+    ui.set_mode("LEFT")
+    ui.process_dwell_event((500, 500))
+    ui.set_mode("RIGHT")
+    ui.process_dwell_event((500, 500))
+    ui.set_mode("DOUBLE")
+    ui.process_dwell_event((500, 500))
+
+    assert [e for e in mouse.events if e[0] == "click"] == [
+        ("click", Button.left, 1), ("click", Button.right, 1), ("click", Button.left, 2),
+    ]
+
+
+def test_drag_takes_two_dwells_and_switching_off_releases_it(app):
+    ui, components, mouse = app
+    ui.toggle_active()
+    ui.set_mode("DRAG")
+
+    ui.process_dwell_event((100, 100))
+    assert mouse.events[-1] == ("press", Button.left)
+
+    ui.toggle_active()            # switched off mid-drag
+    assert mouse.events[-1] == ("release", Button.left)
+    assert components["click_manager"].left_button_held is False
+
+
+def test_physical_click_on_a_toolbar_button_runs_its_command(app):
+    """Regression: only ON/OFF responded to real clicks."""
+    ui, components, mouse = app
+    ui.on_button_click("ON_OFF")
+    assert ui.is_active
+
+    ui.on_button_click("RIGHT")
+
+    assert ui.current_mode == "RIGHT"
+
+
+def test_dwelling_on_the_menu_hamburger_does_not_click_through(app):
+    ui, components, mouse = app
+    ui.toggle_active()
+    ui.menu_hover = "hamburger"
+
+    ui.process_dwell_event((500, 500))
+
+    assert mouse.events == []
+
+
+def test_switching_off_stops_an_active_scroll(app):
+    ui, components, mouse = app
+    ui.toggle_active()
+    ui.scroll_widget.start_scrolling("up")
+    assert ui.scroll_widget.is_scrolling
+
+    ui.scroll_widget.set_active(False)
+
+    assert not ui.scroll_widget.is_scrolling
+
+
+def test_polling_tick_drives_a_dwell_click(app):
+    ui, components, mouse = app
+    # The floating widgets follow the real (offscreen) cursor, which would sit
+    # on top of them; switch them off so the dwell is a plain click.
+    components["settings_manager"].set_setting("scroll_enabled", False)
+    components["settings_manager"].set_setting("menu_enabled", False)
+    ui.toggle_active()
+    manager, detector = components["input_manager"], components["detector"]
+
+    now = [0.0]
+    detector._clock = manager._clock = lambda: now[0]
+    manager._position_source = lambda: (640, 480)
+    detector.dwell_time = 1.0
+    detector.reset()
+
+    for _ in range(15):
+        manager._tick()
+        now[0] += 0.1
+
+    assert [e for e in mouse.events if e[0] == "click"] == [("click", Button.left, 1)]
+
+
+def test_contract_and_expand_keep_the_toolbar_working(app):
+    ui, components, mouse = app
+    ui.contraction_manager.contract_ui(force_contract=True)
+    assert ui.contraction_manager.is_contracted
+
+    ui.contraction_manager.expand_ui()
+
+    assert not ui.contraction_manager.is_contracted
+    components["settings_manager"].set_setting("expansion_direction", "vertical")
+    components["settings_manager"].set_setting("expansion_direction", "auto")

@@ -14,12 +14,11 @@ import sys
 
 from ..config.constants import (
     Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
-    CONTRACT_DELAY, EXPAND_DELAY, CONTRACT_BUTTON_SIZE, CONTRACT_BUTTON_TEXT,
-    EXPANSION_DIRECTIONS, DEFAULT_EXPANSION_DIRECTION, SCREEN_EDGE_MARGIN,
+    CONTRACT_DELAY, EXPAND_DELAY, CONTRACT_BUTTON_SIZE, DEFAULT_EXPANSION_DIRECTION, SCREEN_EDGE_MARGIN,
     WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING, MENU_ITEM_SIZE_DEFAULT
 )
 from ..utils.helpers import get_asset_path
-from ..utils.coordinate_manager import get_cursor_position, get_cursor_position_tuple, get_screen_at_cursor
+from ..utils.coordinate_manager import get_cursor_position
 
 
 class DwellClickerUI:
@@ -763,7 +762,6 @@ class DwellClickerUI:
         
         # Special handling for MOVE button
         if button_id == "MOVE":
-            original_mouse_press_event = button.mousePressEvent
             button.mousePressEvent = lambda event: self.window_manager.start_drag(event, self.window)
         
         return button
@@ -1666,7 +1664,6 @@ class DwellClickerUI:
         This helps prevent widgets from immediately hiding if the user slightly
         overshoots the target.
         """
-        unlock_threshold = self.widget_unlock_threshold
         
         # If there's no movement history, we can't determine direction
         if not self.cursor_movement_detector.movement_velocity_history:
@@ -1734,7 +1731,6 @@ class DwellClickerUI:
         This helps prevent widgets from immediately hiding if the user slightly
         overshoots the target.
         """
-        unlock_threshold = self.widget_unlock_threshold
         
         # If there's no movement history, we can't determine direction
         if not self.cursor_movement_detector.movement_velocity_history:

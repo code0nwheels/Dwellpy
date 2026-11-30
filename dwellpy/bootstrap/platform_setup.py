@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Platform-specific setup and initialization for Dwellpy."""
 
+import logging
 import sys
 import os
 import signal
@@ -8,30 +9,7 @@ from pathlib import Path
 
 from ..utils.helpers import get_asset_path
 
-
-def setup_dpi_awareness() -> None:
-    """Set DPI awareness as early as possible for Windows multi-monitor support."""
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            from ctypes import wintypes
-            
-            # Set DPI awareness before any Qt initialization
-            try:
-                # Try the newer SetProcessDpiAwarenessContext first (Windows 10 1703+)
-                ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
-            except:
-                try:
-                    # Fallback to SetProcessDpiAwareness (Windows 8.1+)
-                    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
-                except:
-                    try:
-                        # Final fallback to SetProcessDPIAware (Windows Vista+)
-                        ctypes.windll.user32.SetProcessDPIAware()
-                    except:
-                        pass  # DPI awareness not available
-        except ImportError:
-            pass  # ctypes not available
+logger = logging.getLogger(__name__)
 
 
 def create_linux_desktop_file() -> None:
@@ -93,30 +71,39 @@ StartupNotify=true
         # Make it executable
         os.chmod(desktop_file, 0o755)
         
-        print(f"Created desktop file: {desktop_file}")
-        if getattr(sys, 'frozen', False):
-            print(f"Extracted icon to: {permanent_icon_path}")
+        logger.debug(f"Created desktop file: {desktop_file}")
         
     except Exception as e:
         # Don't let desktop file creation errors prevent app startup
-        print(f"Warning: Could not create desktop file: {e}")
+        logger.warning(f"Could not create desktop file: {e}")
 
 
-def setup_signal_handlers(cleanup_callback) -> None:
-    """Setup signal handlers for clean shutdown."""
+def setup_signal_handlers(app) -> None:
+    """
+    Quit cleanly on Ctrl+C / termination signals.
+
+    The handler only asks Qt to quit; the normal shutdown path then does the
+    cleanup. Python runs signal handlers between bytecodes, which never
+    happens while Qt's C++ event loop is idle, so a small timer wakes the
+    interpreter regularly.
+    """
+    from PyQt6.QtCore import QTimer
+
     def signal_handler(signum, frame):
-        try:
-            cleanup_callback()
-        except:
-            os._exit(1)
-    
-    # Handle common termination signals
-    signal.signal(signal.SIGINT, signal_handler)  # Ctrl+C
+        logger.info(f"Received signal {signum}; quitting")
+        app.quit()
+
+    signal.signal(signal.SIGINT, signal_handler)   # Ctrl+C
     signal.signal(signal.SIGTERM, signal_handler)  # Termination request
-    
+
     # Windows-specific signal handling
     if sys.platform == "win32":
         try:
             signal.signal(signal.SIGBREAK, signal_handler)  # Ctrl+Break on Windows
         except AttributeError:
-            pass  # SIGBREAK not available on all Windows versions 
+            pass  # SIGBREAK not available on all Windows versions
+
+    wakeup_timer = QTimer(app)
+    wakeup_timer.timeout.connect(lambda: None)
+    wakeup_timer.start(250)
+    app._signal_wakeup_timer = wakeup_timer  # keep a reference

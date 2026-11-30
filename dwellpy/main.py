@@ -1,27 +1,70 @@
 #!/usr/bin/env python3
 """Main application entry point for Dwellpy."""
 
-import sys
 import os
+import sys
 
-# Add the dwellpy package to the path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
+from PyQt6.QtCore import QLockFile
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
-# Set DPI awareness as early as possible for Windows multi-monitor support
+from . import __version__
 from .bootstrap import create_linux_desktop_file, setup_signal_handlers
-
-# Now import PyQt and other modules
-from PyQt6.QtWidgets import QApplication
-
-# Import application components
-from .__init__ import __version__
+from .config.constants import APP_NAME
+from .managers.lifecycle import ApplicationLifecycle, ComponentInitializer
+from .utils.helpers import get_user_data_directory
 from .utils.logging_config import (
-    setup_logging, 
-    get_logger, 
+    setup_logging,
+    get_logger,
     log_application_start
 )
-from .managers.lifecycle import ApplicationLifecycle, ComponentInitializer
-from .config.constants import APP_NAME
+from .utils.platform import ensure_windows_dpi_awareness
+
+
+def acquire_single_instance_lock(lock_path=None):
+    """
+    Try to become the only running Dwellpy.
+
+    Two instances would both click on every dwell. Returns the held
+    QLockFile (keep a reference for the life of the process), or None if
+    another instance already holds it.
+    """
+    if lock_path is None:
+        directory = get_user_data_directory()
+        os.makedirs(directory, exist_ok=True)
+        lock_path = os.path.join(directory, "dwellpy.lock")
+
+    lock = QLockFile(lock_path)
+    # Never treat a lock as stale by age; Qt still reclaims it if the
+    # process that created it is no longer running.
+    lock.setStaleLockTime(0)
+    if lock.tryLock(0):
+        return lock
+    return None
+
+
+def install_exception_hook(logger, get_ui):
+    """
+    Log unhandled exceptions instead of letting them kill the process.
+
+    PyQt aborts the whole application when a slot raises and no hook is
+    installed. For a tool someone depends on to use their computer, a
+    logged error is far better than vanishing - and if a dwell drag was in
+    progress the mouse button must not be left held down.
+    """
+    def hook(exc_type, exc_value, exc_traceback):
+        if issubclass(exc_type, KeyboardInterrupt):
+            sys.__excepthook__(exc_type, exc_value, exc_traceback)
+            return
+        logger.critical("Unhandled exception", exc_info=(exc_type, exc_value, exc_traceback))
+        try:
+            ui = get_ui()
+            if ui is not None:
+                ui.release_held_drag()
+        except Exception:
+            logger.exception("Could not release a held drag after an unhandled exception")
+
+    sys.excepthook = hook
+    return hook
 
 
 class DwellpyApplication:
@@ -39,13 +82,27 @@ class DwellpyApplication:
         # Create Linux desktop file for system integration
         create_linux_desktop_file()
         
+        # Configure DPI awareness before Qt creates any windows
+        ensure_windows_dpi_awareness()
+
         # Create Qt application
         self.app = QApplication(sys.argv)
         self.app.setApplicationName(APP_NAME)
         self.app.setApplicationVersion(__version__)
+
+        # Refuse to run twice: two instances would both click on every dwell
+        self.instance_lock = acquire_single_instance_lock()
+        if self.instance_lock is None:
+            self.logger.warning("Another Dwellpy instance is already running; exiting")
+            QMessageBox.information(None, APP_NAME, "Dwellpy is already running.")
+            sys.exit(0)
+
+        # From here on, an unexpected error is logged rather than fatal
+        self.ui = None
+        install_exception_hook(self.logger, lambda: self.ui)
         
-        # Setup signal handlers for clean exit
-        setup_signal_handlers(self._cleanup)
+        # Quit cleanly on Ctrl+C / termination signals
+        setup_signal_handlers(self.app)
         
         # Initialize lifecycle and component managers
         self.lifecycle = ApplicationLifecycle(self.app, self.logger)
@@ -114,7 +171,7 @@ def main() -> None:
         try:
             logger = get_logger(__name__)
             logger.critical(f"Fatal error in main(): {e}", exc_info=True)
-        except:
+        except Exception:
             # Last resort - print to stderr
             import traceback
             print(f"FATAL ERROR: {e}", file=sys.stderr)
