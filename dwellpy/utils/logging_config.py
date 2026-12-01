@@ -9,7 +9,15 @@ from pathlib import Path
 
 
 def get_log_directory():
-    """Get the appropriate log directory for the current OS."""
+    """Get the appropriate log directory for the current OS.
+
+    DWELLPY_DATA_DIR, if set, relocates all of Dwellpy's writable files
+    (settings, lock file and logs) under that directory.
+    """
+    override = os.environ.get("DWELLPY_DATA_DIR")
+    if override:
+        return Path(override) / "logs"
+
     system = platform.system()
     
     if system == "Windows":
@@ -148,32 +156,3 @@ def log_application_shutdown():
     logger.info("=" * 50)
 
 
-def log_error_with_traceback(logger, message, exc_info=True):
-    """
-    Log an error with full traceback information.
-    
-    Args:
-        logger: The logger instance
-        message: Error message
-        exc_info: Whether to include exception info (default: True)
-    """
-    logger.error(message, exc_info=exc_info)
-
-
-def set_log_level(level):
-    """
-    Change the logging level for all handlers.
-    
-    Args:
-        level: New logging level (e.g., logging.DEBUG, logging.INFO)
-    """
-    root_logger = logging.getLogger()
-    root_logger.setLevel(level)
-    
-    # Update file handler level
-    for handler in root_logger.handlers:
-        if isinstance(handler, logging.handlers.RotatingFileHandler):
-            handler.setLevel(level)
-    
-    logger = get_logger(__name__)
-    logger.info(f"Log level changed to: {logging.getLevelName(level)}") 

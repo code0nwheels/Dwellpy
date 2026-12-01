@@ -1,60 +1,21 @@
 """UI contraction and expansion management."""
 
+import logging
 import os
+
 from PyQt6.QtWidgets import QPushButton, QWidget, QHBoxLayout, QVBoxLayout
 from PyQt6.QtCore import Qt, QTimer, QSize
-from PyQt6.QtGui import QGuiApplication, QIcon
+from PyQt6.QtGui import QIcon
 
-# Import constants
-try:
-    from ...config.constants import (
-        Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
-        CONTRACT_DELAY, EXPAND_DELAY, CONTRACT_BUTTON_SIZE, CONTRACT_BUTTON_TEXT,
-        EXPANSION_DIRECTIONS, DEFAULT_EXPANSION_DIRECTION, SCREEN_EDGE_MARGIN,
-        ICON_MAPPING
-    )
-    from ...utils.helpers import get_asset_path
-except ImportError:
-    # Fallback constants for testing
-    class Colors:
-        DARK_BG = "#1e1e1e"
-        DARK_BUTTON_BG = "#2d2d2d"
-        TEXT_COLOR = "#ffffff"
-        BLUE_ACCENT = "#0078d7"
-        GREEN_ACCENT = "#2ecc71"
-        RED_ACCENT = "#e74c3c"
-        BORDER_COLOR = "#3c3c3c"
-        DISABLED_TEXT = "#999999"
-        BLUE_HOVER = "#0069c0"
-        GREEN_HOVER = "#27ae60"
-        RED_HOVER = "#d63031"
-    
-    BUTTON_SIZE = (55, 55)
-    LAYOUT_MARGIN = 2
-    LAYOUT_SPACING = 2
-    BORDER_RADIUS = 5
-    
-    # UI Contraction fallback constants
-    CONTRACT_DELAY = 1000
-    EXPAND_DELAY = 100
-    CONTRACT_BUTTON_SIZE = (40, 40)
-    CONTRACT_BUTTON_TEXT = "≡"
-    EXPANSION_DIRECTIONS = ['auto', 'horizontal', 'vertical']
-    DEFAULT_EXPANSION_DIRECTION = 'auto'
-    SCREEN_EDGE_MARGIN = 50
-    
-    ICON_MAPPING = {
-        "ON_OFF": "on.png",
-        "LEFT": "left.png",
-        "DOUBLE": "double.png",
-        "DRAG": "drag.png",
-        "RIGHT": "right.png",
-        "SETUP": "setup.png"
-    }
-    
-    def get_asset_path(asset_name):
-        """Fallback get_asset_path function"""
-        return os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'icons', asset_name)
+from ...config.constants import (
+    Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
+    CONTRACT_BUTTON_SIZE, DEFAULT_EXPANSION_DIRECTION, ICON_MAPPING
+)
+from ...utils.coordinate_manager import get_cursor_position_tuple
+from ...utils.helpers import get_asset_path
+from ...utils.screen_geometry import screen_rect_for
+
+logger = logging.getLogger(__name__)
 
 
 class UIContractionManager:
@@ -77,10 +38,6 @@ class UIContractionManager:
         self.original_window_size = None
         self._expanding_from_contracted = False
     
-    def setup_timers(self):
-        """Set up contraction and expansion timers."""
-        self.contract_timer.timeout.connect(self.contract_ui)
-        self.expand_timer.timeout.connect(self.expand_ui)
     
     def apply_contraction_settings(self):
         """Apply UI contraction settings from the settings manager."""
@@ -183,18 +140,10 @@ class UIContractionManager:
     def _calculate_optimal_expansion_position(self, contracted_pos, expanded_size):
         """Calculate the optimal position for the expanded window to avoid going off-screen."""
         try:
-            # Get all available screens
-            app = QGuiApplication.instance()
-            screens = app.screens()
-
-            # Calculate the combined desktop geometry (all monitors)
-            desktop_rect = None
-            for screen in screens:
-                screen_geometry = screen.geometry()
-                if desktop_rect is None:
-                    desktop_rect = screen_geometry
-                else:
-                    desktop_rect = desktop_rect.united(screen_geometry)
+            # Work within the screen the contracted button is on. (The bounding
+            # box of all monitors can include areas no monitor covers.)
+            desktop_rect = screen_rect_for(
+                contracted_pos.x(), contracted_pos.y(), *CONTRACT_BUTTON_SIZE)
             
             # If we couldn't get screen info, return original position
             if desktop_rect is None:
@@ -202,9 +151,9 @@ class UIContractionManager:
             
             # Calculate available space in each direction from the contracted position
             space_right = desktop_rect.right() - (contracted_pos.x() + CONTRACT_BUTTON_SIZE[0])
-            space_left = contracted_pos.x() - desktop_rect.left()
+            contracted_pos.x() - desktop_rect.left()
             space_bottom = desktop_rect.bottom() - (contracted_pos.y() + CONTRACT_BUTTON_SIZE[1])
-            space_top = contracted_pos.y() - desktop_rect.top()
+            contracted_pos.y() - desktop_rect.top()
             
             # Determine optimal position based on expansion direction and available space
             direction = self.current_expansion_direction or 'horizontal'
@@ -257,16 +206,8 @@ class UIContractionManager:
         Returns (x, y) or None if screen info is unavailable.
         """
         try:
-            app = QGuiApplication.instance()
-            screens = app.screens()
-
-            desktop_rect = None
-            for screen in screens:
-                screen_geometry = screen.geometry()
-                if desktop_rect is None:
-                    desktop_rect = screen_geometry
-                else:
-                    desktop_rect = desktop_rect.united(screen_geometry)
+            desktop_rect = screen_rect_for(
+                preferred_pos.x(), preferred_pos.y(), window_size.width(), window_size.height())
 
             if desktop_rect is None:
                 return None
@@ -457,12 +398,10 @@ class UIContractionManager:
         if (self.ui_manager.is_active and self.ui_manager.settings_manager and
             self.ui_manager.settings_manager.get_setting('scroll_enabled', True)):
             try:
-                from pynput.mouse import Controller
-                mouse = Controller()
-                pos = mouse.position
-                self.ui_manager.update_scroll_widget_position(pos)
+                # Qt (logical) coordinates, the same space the widgets are positioned in
+                self.ui_manager.update_scroll_widget_position(get_cursor_position_tuple())
             except Exception:
-                pass
+                logger.exception("Could not reposition the scroll widget after expanding")
     
     def clear_layout(self, layout):
         """Clear all widgets from a layout."""
@@ -477,16 +416,6 @@ class UIContractionManager:
                     # Recursively clear nested layouts
                     self.clear_layout(child.layout())
     
-    def get_current_status_text(self):
-        """Get the current status text for the contracted button."""
-        if not self.ui_manager.is_active:
-            return "OFF"
-        
-        # When active, show current click mode with temporary mode priority
-        if self.ui_manager.is_temporary_mode:
-            return f"{self.ui_manager.current_mode}*"  # Asterisk indicates temporary
-        else:
-            return self.ui_manager.current_mode
     
     def create_contracted_button(self):
         """Create the contracted button showing current status."""
@@ -540,10 +469,12 @@ class UIContractionManager:
                 # Get current window position
                 window_pos = self.ui_manager.window.pos()
                 
-                # Get screen geometry
-                app = QGuiApplication.instance()
-                screen = app.primaryScreen()
-                screen_geometry = screen.geometry()
+                # Use the screen the toolbar is on, not necessarily the primary one
+                window_size = self.ui_manager.window.size()
+                screen_geometry = screen_rect_for(
+                    window_pos.x(), window_pos.y(), window_size.width(), window_size.height())
+                if screen_geometry is None:
+                    return DEFAULT_EXPANSION_DIRECTION
                 
                 # Calculate available space in each direction
                 space_right = screen_geometry.right() - window_pos.x()

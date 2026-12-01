@@ -13,9 +13,7 @@ This guide will help you install and run Dwellpy on Linux.
 If you are using a Debian-based distribution (like Debian, Ubuntu, Linux Mint, Pop!_OS, etc.), the recommended way to install Dwellpy is using the `.deb` package.
 
 1.  Go to the [latest releases page](https://github.com/code0nwheels/dwellpy/releases/latest).
-2.  Download the `.deb` file for your system's architecture.
-    *   For **x64 (amd64)** systems (most common), download `dwellpy-*-linux-debian-x64.deb`.
-    *   For **ARM64** systems, download `dwellpy-*-linux-debian-arm64.deb`.
+2.  Download the `.deb` file, `dwellpy-*-linux-debian-x64.deb` (for x64/amd64 systems). There is no ARM64 package; on ARM64, install from source or with `pip install dwellpy`.
 3.  Open a terminal and navigate to the directory where you downloaded the file (e.g., `cd ~/Downloads`).
 4.  Install the package using `dpkg`. Replace `dwellpy-version-architecture.deb` with the actual filename:
     ```bash
@@ -31,7 +29,7 @@ If you are using a Debian-based distribution (like Debian, Ubuntu, Linux Mint, P
     ```
 6.  Once installed, you can run Dwellpy by typing `dwellpy` in your terminal or finding it in your application menu.
 
-**Note on Architectures:** The `.deb` package for `x64` is built with the architecture `amd64` in its control file to ensure compatibility with `dpkg`. Similarly, `arm64` is used for ARM64 systems.
+**Note on Architectures:** The `.deb` package for `x64` is built with the architecture `amd64` in its control file to ensure compatibility with `dpkg`.
 
 ### Updating Dwellpy (Installed via .deb)
 

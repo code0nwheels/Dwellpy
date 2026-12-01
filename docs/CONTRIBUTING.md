@@ -41,28 +41,37 @@ Help make our guides clearer:
 
 2. **Create a virtual environment**:
    ```bash
-   python -m venv venv
+   python -m venv .venv
    
    # Activate it:
    # Windows:
-   venv\Scripts\activate
+   .venv\Scripts\activate
    # macOS/Linux:
-   source venv/bin/activate
+   source .venv/bin/activate
    ```
 
 3. **Install dependencies**:
    ```bash
-   pip install -r requirements.txt
+   pip install -e ".[dev]"
    ```
 
 4. **Run from source**:
    ```bash
-   python -m dwellpy.main
+   python -m dwellpy
    ```
 
 ### Development Tools
 - **Code style**: Write clean, readable Python code
-- **Testing**: Manual testing for now (automated tests welcome!)
+- **Linting**: `python -m ruff check .` must pass
+- **Testing**: `python -m pytest` must pass. Add a test with every bug fix and for any
+  new logic. The suite runs Qt offscreen and uses a fake mouse, so it needs no display
+  and never clicks anything for real. Behaviour that only shows up on a real desktop
+  (widget placement, click feel) still needs a manual check - say what you checked in the PR.
+- **Commit messages**: [Conventional Commits](https://www.conventionalcommits.org/)
+  (`fix: ...`, `feat: ...`). The changelog is generated from them, so a commit that does
+  not follow the format is left out of the release notes.
+- **Optional**: `pre-commit install --hook-type pre-commit --hook-type commit-msg` runs
+  the lint and commit-message checks locally.
 - **Documentation**: Update docs when changing functionality
 
 ## Code Guidelines
@@ -76,36 +85,32 @@ Dwellpy follows a modular architecture with clear separation of concerns:
 - **Managers**: Application state management and lifecycle components
 - **Config**: Configuration constants and settings definitions
 
-### Recent Architectural Improvements
+### Settings
 
-**Settings Dialog Modularization (Completed)**
-The settings dialog has been successfully modularized from a single 1,451-line file into a well-organized, maintainable structure with improved accessibility and user experience:
+Every setting has one key, defined with its default in `DEFAULT_SETTINGS`
+(`dwellpy/config/constants.py`) and, if it needs range or type checking, a rule in
+`dwellpy/config/settings_schema.py`. Use exactly that key everywhere; a test fails if
+code reads or writes a key that is not in `DEFAULT_SETTINGS`.
+
+The settings dialog is split into small modules:
 
 ```
-dwellpy/ui/dialogs/settings/
-├── components/           # Reusable UI components
-│   ├── ui_components.py  # UI helper functions (headers, buttons, styling)
-│   ├── event_handlers.py # Event handling logic and hover functionality
-│   └── __init__.py
-├── tabs/                 # Individual settings tabs
-│   ├── dwell_movement_tab.py    # Dwell timing and movement settings
-│   ├── visual_feedback_tab.py   # Transparency and click feedback
-│   ├── scroll_widget_tab.py     # Scroll widget configuration
-│   ├── menu_widget_tab.py       # Menu item size settings
-│   ├── general_tab.py           # Startup and UI behavior
-│   └── __init__.py
-└── settings_dialog.py    # Main dialog orchestrator (~300 lines)
+dwellpy/ui/dialogs/
+├── settings_dialog.py    # Dialog shell: window, tab container, signal wiring
+├── exit_dialog.py        # Exit confirmation
+└── settings/
+    ├── components/
+    │   ├── ui_components.py  # UI helper functions (headers, buttons, styling)
+    │   └── event_handlers.py # What each control does when changed or hovered
+    └── tabs/
+        ├── dwell_movement_tab.py    # Dwell timing and movement settings
+        ├── general_tab.py           # Startup and toolbar behaviour
+        ├── visual_feedback_tab.py   # Transparency and click feedback
+        └── widgets_tab.py           # Scroll and menu widget settings
 ```
 
-**Benefits of the new structure:**
-- **Maintainability**: Each tab is a focused, manageable module
-- **Reusability**: UI components and event handlers can be shared
-- **Organization**: Related functionality is logically grouped into 3 main tabs (Behavior, Visual, Widgets)
-- **Preserved Functionality**: All original features maintained with improved organization
-- **Accessibility**: Enhanced keyboard navigation, tooltips, and consistent sizing
-- **User Experience**: More compact layout with better visual hierarchy
-
-When contributing to the settings system, please follow this modular structure and place new functionality in the appropriate module.
+When adding a setting: add the default, add a validation rule, build the control in the
+right tab, and handle it in `event_handlers.py`.
 
 ### Python Style
 - Write clean, readable code

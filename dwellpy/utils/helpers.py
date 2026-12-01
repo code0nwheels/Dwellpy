@@ -19,9 +19,9 @@ def center_window(window: QWidget) -> None:
     # Get window size
     window_size = window.frameGeometry()
     
-    # Calculate position
-    x = (screen.width() - window_size.width()) // 2
-    y = (screen.height() - window_size.height()) // 2
+    # Calculate position (the primary screen is not always at the origin)
+    x = screen.x() + (screen.width() - window_size.width()) // 2
+    y = screen.y() + (screen.height() - window_size.height()) // 2
     
     # Set window position
     window.move(x, y)
@@ -45,13 +45,29 @@ def get_application_directory() -> str:
             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             
         return base_dir
-    except Exception as e:
+    except Exception:
         return os.getcwd()  # Fallback to current directory
+
+
+def get_user_data_directory() -> str:
+    """
+    Get the per-user directory for Dwellpy's writable files.
+
+    This is the parent of the log directory (e.g. %APPDATA%\\Dwellpy on
+    Windows). Unlike the application directory it is always writable and
+    survives updates. Set the DWELLPY_DATA_DIR environment variable to use
+    a different directory (portable installs, tests).
+    """
+    override = os.environ.get("DWELLPY_DATA_DIR")
+    if override:
+        return override
+    from .logging_config import get_log_directory
+    return str(get_log_directory().parent)
 
 
 def get_settings_file_path(filename: str = "dwell_settings.json") -> str:
     """
-    Get the full path to a settings file.
+    Get the full path to a settings file in the per-user data directory.
     
     Args:
         filename: Name of the settings file
@@ -59,8 +75,16 @@ def get_settings_file_path(filename: str = "dwell_settings.json") -> str:
     Returns:
         str: Full path to the settings file
     """
-    base_dir = get_application_directory()
-    return os.path.join(base_dir, filename)
+    return os.path.join(get_user_data_directory(), filename)
+
+
+def get_legacy_settings_file_path(filename: str = "dwell_settings.json") -> str:
+    """
+    Where older versions kept the settings file: next to the application.
+
+    Only read from, to carry existing settings over to the per-user directory.
+    """
+    return os.path.join(get_application_directory(), filename)
 
 
 def calculate_opacity_from_transparency(transparency_percent: int) -> float:
@@ -198,8 +222,8 @@ def get_screen_center() -> tuple[int, int]:
     primary_screen = QGuiApplication.primaryScreen()
     if primary_screen:
         screen_geometry = primary_screen.geometry()
-        center_x = screen_geometry.width() // 2
-        center_y = screen_geometry.height() // 2
+        center_x = screen_geometry.x() + screen_geometry.width() // 2
+        center_y = screen_geometry.y() + screen_geometry.height() // 2
         return (center_x, center_y)
     return (800, 600)  # Fallback
 

@@ -1,80 +1,11 @@
 """UI components for settings dialog."""
 
-from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, 
-                           QPushButton, QSlider, QCheckBox, QFrame, QComboBox, QColorDialog, QRadioButton, QButtonGroup, QWidget)
+from PyQt6.QtWidgets import (QVBoxLayout, QLabel, 
+                           QPushButton, QWidget)
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QColor, QIcon
-import os
+from PyQt6.QtGui import QFont, QColor
 
-try:
-    from dwellpy.config.constants import Colors, BORDER_RADIUS, Fonts, MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX
-    from dwellpy.utils.helpers import center_window, format_time_display, format_percentage_display, get_asset_path
-    from dwellpy import __version__
-except ImportError:
-    # Fallback constants
-    BORDER_RADIUS = 5
-    __version__ = "0.1.0"
-    
-    class Fonts:
-        PRIMARY_FAMILY = "'Helvetica Neue', Helvetica, Arial, sans-serif"
-        TITLE_SIZE = 16
-        REGULAR_SIZE = 11
-        BUTTON_SIZE = 9
-        VERSION_SIZE = 9
-    
-    def center_window(window):
-        from PyQt6.QtGui import QGuiApplication
-        screen = QGuiApplication.primaryScreen().geometry()
-        window_size = window.frameGeometry()
-        x = (screen.width() - window_size.width()) // 2
-        y = (screen.height() - window_size.height()) // 2
-        window.move(x, y)
-    
-    def format_time_display(seconds):
-        return f"{seconds:.1f}"
-    
-    def format_percentage_display(percent):
-        return f"{percent}%"
-
-    def get_asset_path(asset_name):
-        """Fallback get_asset_path function"""
-        import sys
-        import os
-        if getattr(sys, 'frozen', False):
-            base_path = sys._MEIPASS
-        else:
-            base_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))))
-        return os.path.join(base_path, 'assets', 'icons', asset_name)
-
-
-def get_focus_style():
-    """Get consistent focus styling for various widgets."""
-    return f"""
-        QWidget:focus {{
-            outline: 2px solid {Colors.BLUE_ACCENT};
-            outline-offset: 2px;
-        }}
-        
-        QSlider:focus {{
-            outline: 2px solid {Colors.BLUE_ACCENT};
-            outline-offset: 4px;
-        }}
-        
-        QCheckBox:focus {{
-            outline: 2px solid {Colors.BLUE_ACCENT};
-            outline-offset: 2px;
-        }}
-        
-        QRadioButton:focus {{
-            outline: 2px solid {Colors.BLUE_ACCENT};
-            outline-offset: 2px;
-        }}
-        
-        QPushButton:focus {{
-            outline: 2px solid {Colors.BLUE_ACCENT};
-            outline-offset: 2px;
-        }}
-    """
+from dwellpy.config.constants import Colors, Fonts
 
 
 def create_section_header(title_text, description=None):
@@ -160,7 +91,6 @@ def create_color_button(text, color, callback):
     button.clicked.connect(callback)
     
     # Determine text color based on background brightness for better contrast
-    from PyQt6.QtGui import QColor
     bg_color = QColor(color)
     brightness = (bg_color.red() * 299 + bg_color.green() * 587 + bg_color.blue() * 114) / 1000
     
@@ -195,7 +125,6 @@ def create_color_button(text, color, callback):
 def update_color_button_style(button, color):
     """Update color button style with improved text readability."""
     # Determine text color based on background brightness for better contrast
-    from PyQt6.QtGui import QColor
     bg_color = QColor(color)
     brightness = (bg_color.red() * 299 + bg_color.green() * 587 + bg_color.blue() * 114) / 1000
     
@@ -282,12 +211,6 @@ def get_consistent_font_style():
         color: {Colors.TEXT_COLOR};
     """
 
-def get_label_style():
-    """Get consistent label styling."""
-    return f"""
-        {get_consistent_font_style()}
-        font-weight: bold;
-    """
 
 def get_small_label_style():
     """Get consistent small label styling."""

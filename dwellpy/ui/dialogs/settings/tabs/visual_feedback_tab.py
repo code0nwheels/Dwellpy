@@ -1,12 +1,13 @@
 """Visual Feedback tab for settings dialog."""
 
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QSlider, QCheckBox, QPushButton, QGridLayout
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QSlider, QCheckBox
 from PyQt6.QtCore import Qt
-from dwellpy.config.constants import Colors, Fonts, BORDER_RADIUS
+from dwellpy.config.constants import Colors, DEFAULT_SETTINGS
 from dwellpy.ui.dialogs.settings.components.ui_components import (
     create_section_header, create_adjustment_button, get_slider_style, get_checkbox_style,
-    get_label_style, get_small_label_style, create_color_button, format_percentage_display
+    get_small_label_style, create_color_button
 )
+from dwellpy.utils.helpers import format_percentage_display
 
 
 class VisualFeedbackTab:
@@ -161,7 +162,7 @@ class VisualFeedbackTab:
         # Left Click Color
         self.left_click_color_button = create_color_button(
             "Left Click", 
-            self.settings_manager.get_setting('left_click_color', '#00ff00'),
+            self.settings_manager.get_setting('click_color_left', DEFAULT_SETTINGS['click_color_left']),
             lambda: self.event_handlers.open_color_picker('left', self.left_click_color_button)
         )
         color_buttons_layout.addWidget(self.left_click_color_button)
@@ -169,7 +170,7 @@ class VisualFeedbackTab:
         # Right Click Color
         self.right_click_color_button = create_color_button(
             "Right Click", 
-            self.settings_manager.get_setting('right_click_color', '#ff8000'),
+            self.settings_manager.get_setting('click_color_right', DEFAULT_SETTINGS['click_color_right']),
             lambda: self.event_handlers.open_color_picker('right', self.right_click_color_button)
         )
         color_buttons_layout.addWidget(self.right_click_color_button)
@@ -177,7 +178,7 @@ class VisualFeedbackTab:
         # Double Click Color
         self.double_click_color_button = create_color_button(
             "Double Click", 
-            self.settings_manager.get_setting('double_click_color', '#ff00ff'),
+            self.settings_manager.get_setting('click_color_double', DEFAULT_SETTINGS['click_color_double']),
             lambda: self.event_handlers.open_color_picker('double', self.double_click_color_button)
         )
         color_buttons_layout.addWidget(self.double_click_color_button)
@@ -188,16 +189,16 @@ class VisualFeedbackTab:
         # Drag Start Color
         self.drag_start_color_button = create_color_button(
             "Drag Start", 
-            self.settings_manager.get_setting('drag_start_color', '#8000ff'),
-            lambda: self.event_handlers.open_color_picker('drag_start', self.drag_start_color_button)
+            self.settings_manager.get_setting('click_color_drag_down', DEFAULT_SETTINGS['click_color_drag_down']),
+            lambda: self.event_handlers.open_color_picker('drag_down', self.drag_start_color_button)
         )
         color_buttons_layout.addWidget(self.drag_start_color_button)
         
         # Drag End Color
         self.drag_end_color_button = create_color_button(
             "Drag End", 
-            self.settings_manager.get_setting('drag_end_color', '#400080'),
-            lambda: self.event_handlers.open_color_picker('drag_end', self.drag_end_color_button)
+            self.settings_manager.get_setting('click_color_drag_up', DEFAULT_SETTINGS['click_color_drag_up']),
+            lambda: self.event_handlers.open_color_picker('drag_up', self.drag_end_color_button)
         )
         color_buttons_layout.addWidget(self.drag_end_color_button)
         

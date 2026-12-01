@@ -27,7 +27,7 @@ class CursorMovementDetector:
     
     def update_position(self, position):
         """Update cursor position and return movement state."""
-        current_time = time.time()
+        current_time = time.monotonic()
         
         if self.last_position is None:
             self.last_position = position

@@ -1,8 +1,10 @@
 """Event handlers for settings dialog."""
 
-from PyQt6.QtWidgets import QColorDialog
+from PyQt6.QtWidgets import QColorDialog, QMessageBox
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QPushButton
+
+from dwellpy.config.constants import DEFAULT_SETTINGS
 
 
 class SettingsEventHandlers:
@@ -171,18 +173,19 @@ class SettingsEventHandlers:
     
     def on_visible_clicks_toggle(self, state):
         """Handle visible clicks toggle and save setting."""
-        # Enable/disable color buttons
-        for button in [self.dialog.left_click_color_button, 
-                      self.dialog.right_click_color_button, 
-                      self.dialog.double_click_color_button]:
-            button.setEnabled(state)
+        # Enable/disable color buttons (they live on the visual feedback tab)
+        visual_tab = self.dialog.visual_tab
+        for name in ('left_click_color_button', 'right_click_color_button',
+                     'double_click_color_button', 'drag_start_color_button',
+                     'drag_end_color_button'):
+            button = getattr(visual_tab, name, None)
+            if button is not None:
+                button.setEnabled(state)
         
         self.settings_manager.set_setting('visible_clicks_enabled', state)
     
     def on_active_toggle(self, state):
         """Handle active state toggle and save setting."""
-        self.dialog.unlock_threshold_slider.setEnabled(state)
-        self.dialog.unlock_threshold_label.setEnabled(state)
         self.settings_manager.set_setting('default_active', state)
     
     def on_contract_ui_toggle(self, state):
@@ -198,9 +201,17 @@ class SettingsEventHandlers:
     
     def on_auto_start_toggle(self, state):
         """Handle auto-start toggle and save setting."""
-        # This would typically involve system-level changes
-        # For now, just update the setting
-        self.settings_manager.set_setting('auto_start', state)
+        success, error_message = self.settings_manager.update_auto_start_enabled(state)
+        if not success:
+            # Put the setting and the checkbox back, and say why
+            self.settings_manager.settings['auto_start_enabled'] = not state
+            checkbox = self.dialog.auto_start_check
+            checkbox.blockSignals(True)
+            checkbox.setChecked(not state)
+            checkbox.blockSignals(False)
+            QMessageBox.warning(self.dialog, "Auto-start",
+                                error_message or "Auto-start could not be changed.")
+        self.settings_manager.save_settings()
     
     # Hover event handlers for adjustment buttons
     def on_enter_minus_move(self):
@@ -291,12 +302,14 @@ class SettingsEventHandlers:
     def open_color_picker(self, click_type, button):
         """Open color picker dialog for click type."""
         from PyQt6.QtGui import QColor
-        current_color = self.settings_manager.get_setting(f'{click_type}_click_color')
-        color = QColorDialog.getColor(QColor(current_color), self.dialog, f"Select {click_type} click color")
+        key = f'click_color_{click_type}'
+        current_color = self.settings_manager.get_setting(key, DEFAULT_SETTINGS.get(key, '#00e676'))
+        label = click_type.replace('_', ' ')
+        color = QColorDialog.getColor(QColor(current_color), self.dialog, f"Select {label} click color")
         
         if color.isValid():
             color_hex = color.name()
-            self.settings_manager.set_setting(f'{click_type}_click_color', color_hex)
+            self.settings_manager.set_setting(key, color_hex)
             from .ui_components import update_color_button_style
             update_color_button_style(button, color_hex)
     

@@ -49,8 +49,8 @@ dwellpy
 ```bash
 git clone https://github.com/code0nwheels/dwellpy.git
 cd dwellpy
-pip install -r requirements.txt
-python -m dwellpy.main
+pip install -e ".[dev]"
+python -m dwellpy
 ```
 
 ## What it does
@@ -89,75 +89,54 @@ This project was created by and for the disability community. We welcome:
 ### Development Setup
 
 1. Fork the repository
-2. Create a virtual environment: `python -m venv venv`
-3. Activate it: `source venv/bin/activate` (Linux/Mac) or `venv\Scripts\activate` (Windows)
-4. Install dependencies: `pip install -r requirements.txt`
-5. Run tests: `python -m pytest` (when available)
+2. Create a virtual environment: `python -m venv .venv`
+3. Activate it: `source .venv/bin/activate` (Linux/Mac) or `.venv\Scripts\activate` (Windows)
+4. Install the package with its development tools: `pip install -e ".[dev]"`
+5. Run the checks: `python -m ruff check .` and `python -m pytest`
 6. Make your changes and submit a pull request
+
+The test suite runs Qt offscreen, so it needs no display and never clicks anything for real.
 
 ### Project Structure
 
 ```
 dwellpy/
 ├── dwellpy/              # Main application package
-│   ├── bootstrap/        # Application startup and initialization
-│   ├── core/            # Core functionality
-│   │   ├── click_manager.py      # Click execution logic
-│   │   ├── dwell_algorithm.py    # Dwell detection algorithms
-│   │   ├── input_manager.py      # Input handling and position tracking
-│   │   └── detection/           # Dwell detection components
-│   ├── ui/              # User interface components
-│   │   ├── ui_manager.py        # Main UI orchestration
-│   │   ├── components/          # Modular UI components
-│   │   │   ├── cursor_movement_detector.py  # Cursor movement detection
-│   │   │   ├── ui_contraction.py           # UI contraction/expansion
-│   │   │   ├── menu_drawing.py             # Menu widget drawing logic
-│   │   │   └── scroll_drawing.py           # Scroll widget drawing logic
-│   │   ├── menu_widget.py       # Menu widget implementation
-│   │   ├── scroll_widget.py     # Scroll widget implementation
-│   │   └── dialogs/             # Settings and configuration dialogs
-│   │       ├── settings_dialog.py          # Original settings dialog (1451 lines)
-│   │       ├── settings_dialog_refactored.py # New modular settings dialog (~300 lines)
-│   │       └── settings/        # Modularized settings components
-│   │           ├── components/  # Reusable UI components and event handlers
-│   │           │   ├── ui_components.py     # UI helper functions
-│   │           │   ├── event_handlers.py    # Event handling logic
-│   │           │   └── __init__.py
-│   │           └── tabs/        # Individual settings tabs
-│   │               ├── dwell_movement_tab.py    # Dwell timing and movement settings
-│   │               ├── visual_feedback_tab.py   # Transparency and click feedback
-│   │               ├── scroll_widget_tab.py     # Scroll widget configuration
-│   │               ├── menu_widget_tab.py       # Menu item size settings
-│   │               ├── general_tab.py           # Startup and UI behavior
-│   │               └── __init__.py
-│   ├── managers/        # Application state and lifecycle management
-│   │   ├── button_manager.py    # Button state and command management
-│   │   ├── settings_manager.py  # Settings persistence and management
-│   │   ├── window_manager.py    # Window positioning and management
-│   │   ├── exit_manager.py      # Application exit handling
-│   │   └── lifecycle/           # Application lifecycle components
-│   │       └── component_initializer.py    # Component initialization
-│   ├── config/          # Configuration and constants
-│   └── utils/           # Utility functions and helpers
-├── docs/                # Documentation
-└── tests/               # Test suite (coming soon)
+│   ├── __main__.py       # `python -m dwellpy`
+│   ├── main.py           # Startup: logging, single-instance lock, crash handler
+│   ├── bootstrap/        # Platform setup (Linux desktop file, signal handling)
+│   ├── config/
+│   │   ├── constants.py         # Constants, colours, default settings
+│   │   └── settings_schema.py   # Validation rules for saved settings
+│   ├── core/
+│   │   ├── dwell_algorithm.py   # Dwell detection (clock based)
+│   │   ├── input_manager.py     # Cursor polling and idle handling
+│   │   └── click_manager.py     # Synthetic clicks and drag
+│   ├── managers/
+│   │   ├── settings_manager.py  # Loading, validating and saving settings
+│   │   ├── autostart.py         # Start-at-login for Windows, macOS, Linux
+│   │   ├── window_manager.py    # Toolbar position and dragging
+│   │   ├── button_manager.py    # Button commands and hover state
+│   │   ├── exit_manager.py      # Exit confirmation and shutdown
+│   │   └── lifecycle/           # Building, wiring and running the app
+│   ├── ui/
+│   │   ├── ui_manager.py        # Toolbar, modes and dwell dispatch
+│   │   ├── scroll_widget.py     # Floating scroll widget
+│   │   ├── menu_widget.py       # Floating menu widget
+│   │   ├── click_feedback.py    # Visible-click animation
+│   │   ├── components/          # Shared widget base, widget positioning,
+│   │   │                        # toolbar contraction, drawing helpers
+│   │   └── dialogs/             # Settings dialog (tabs + handlers), exit dialog
+│   ├── utils/            # Paths, logging, cursor and screen geometry helpers
+│   └── assets/icons/     # Icons
+├── tests/                # pytest suite
+├── utils/                # Build and installer scripts
+└── docs/                 # Documentation (published to the wiki)
 ```
-
-### Recent Improvements
-
-**Settings Dialog Modularization (Completed)**
-- **Before**: Single monolithic file (1,451 lines)
-- **After**: 8 focused modules (~1,200 lines total)
-- **Benefits**: Improved maintainability, better organization, reusable components
-- **Structure**: 
-  - Main dialog orchestrates tab creation
-  - Individual tabs handle specific settings groups
-  - Shared components for UI helpers and event handling
-  - Preserved all original functionality
 
 ## License
 
-GNU General Public License v3.0. See [LICENSE](LICENSE) for details.
+GNU General Public License v3.0. See [LICENSE](https://github.com/code0nwheels/dwellpy/blob/main/LICENSE) for details.
 
 ---
 

@@ -1,8 +1,13 @@
 """Window management for the Dwellpy application."""
 
-from PyQt6.QtCore import QPoint
-from PyQt6.QtWidgets import QMainWindow
-from utils import center_window
+import logging
+
+from PyQt6.QtCore import QPoint, Qt
+
+from ..utils.helpers import center_window
+from ..utils.screen_geometry import clamp_window_position
+
+logger = logging.getLogger(__name__)
 
 class WindowManager:
     """
@@ -21,7 +26,15 @@ class WindowManager:
     def load_position(self, window):
         """Load window position from settings and apply it."""
         position = self.settings_manager.get_setting('window_position', (100, 100))
-        x, y = position
+        try:
+            x, y = int(position[0]), int(position[1])
+        except (TypeError, ValueError, IndexError):
+            x, y = 100, 100
+
+        # The saved position may be on a monitor that is no longer connected;
+        # a dwell-only user could not drag an off-screen toolbar back.
+        size = window.size()
+        x, y = clamp_window_position(x, y, size.width(), size.height())
         window.move(x, y)
     
     def save_position(self, window):
@@ -56,6 +69,15 @@ class WindowManager:
         """Update window position during drag."""
         if not self.is_dragging:
             return
+
+        # The toolbar may only move while the mouse button is really held.
+        # If the release never reached us (it can be swallowed when another
+        # window appears under the cursor mid-click), the drag would stay
+        # "on" and the toolbar would follow the cursor on every hover.
+        if not (event.buttons() & Qt.MouseButton.LeftButton):
+            logger.debug("Drag ended without a release event; stopping it")
+            self.stop_drag(event, window)
+            return
             
         # Calculate movement delta
         # In PyQt6, need to use globalPosition().toPoint() to get QPoint
@@ -72,43 +94,13 @@ class WindowManager:
         window.move(bounded_position)
     
     def _ensure_position_in_bounds(self, position, window):
-        """Ensure the window position stays within screen bounds, considering all monitors."""
+        """Keep the window on a real screen (the one its centre is on or nearest to)."""
         try:
-            from PyQt6.QtGui import QGuiApplication
-            
-            # Get all available screens
-            app = QGuiApplication.instance()
-            screens = app.screens()
-            
-            # Calculate the combined desktop geometry (all monitors)
-            desktop_rect = None
-            for screen in screens:
-                screen_geometry = screen.geometry()
-                if desktop_rect is None:
-                    desktop_rect = screen_geometry
-                else:
-                    desktop_rect = desktop_rect.united(screen_geometry)
-            
-            # If we couldn't get screen info, return original position
-            if desktop_rect is None:
-                return position
-            
-            window_size = window.size()
-            
-            # Calculate the bounds across all monitors
-            min_x = desktop_rect.left()
-            min_y = desktop_rect.top()
-            max_x = desktop_rect.right() - window_size.width()
-            max_y = desktop_rect.bottom() - window_size.height()
-            
-            # Constrain position to the combined desktop bounds
-            bounded_x = max(min_x, min(position.x(), max_x))
-            bounded_y = max(min_y, min(position.y(), max_y))
-            
-            return QPoint(bounded_x, bounded_y)
-            
+            size = window.size()
+            x, y = clamp_window_position(position.x(), position.y(), size.width(), size.height())
+            return QPoint(x, y)
         except Exception:
-            # If there's any error, return the original position
+            logger.exception("Could not constrain the window position")
             return position
     
     def stop_drag(self, event, window):

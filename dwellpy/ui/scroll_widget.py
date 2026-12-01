@@ -1,32 +1,21 @@
 """Floating scroll widget for Dwellpy."""
 
-from PyQt6.QtWidgets import QWidget, QApplication
-from PyQt6.QtCore import Qt, QPoint, QPointF, QTimer, pyqtSignal, QRect, QSize
-from PyQt6.QtGui import QPainter, QColor, QBrush, QPen, QPolygonF, QCursor
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QPainter
 from pynput.mouse import Controller as MouseController
+from .components.floating_widget import FloatingWidgetBase
 from .components.scroll_drawing import ScrollDrawingManager
-from ..utils.coordinate_manager import get_cursor_position, get_screen_at_cursor, get_dpi_scale_at_cursor
+import logging
 import math
 import sys
 import time
 
-try:
-    from ..config.constants import Colors
-    from ..config.constants import WIDGET_UNLOCK_THRESHOLD_DEFAULT
-    from ..utils.platform import ensure_windows_dpi_awareness
-except ImportError:
-    # Fallback if constants not available
-    class Colors:
-        DARK_BG = "#1e1e1e"
-        BLUE_ACCENT = "#0078d7"
-        TEXT_COLOR = "#ffffff"
+from ..config.constants import WIDGET_UNLOCK_THRESHOLD_DEFAULT
 
-    def ensure_windows_dpi_awareness():
-        pass
+logger = logging.getLogger(__name__)
 
-ensure_windows_dpi_awareness()
 
-class ScrollWidget(QWidget):
+class ScrollWidget(FloatingWidgetBase):
     """
     A floating widget that follows the cursor and provides scroll functionality.
     Appears at a fixed offset from the cursor and allows dwelling to scroll.
@@ -146,102 +135,9 @@ class ScrollWidget(QWidget):
         
 
         
-    def _get_qt_cursor_position(self):
-        """Get cursor position using the coordinate manager for DPI-aware positioning."""
-        try:
-            return get_cursor_position()
-        except:
-            # Fallback to pynput if coordinate manager fails
-            pos = self.mouse.position
-            return QPoint(int(pos[0]), int(pos[1]))
     
-    def _get_screen_geometry(self):
-        """Get the screen geometry that contains the current cursor position."""
-        try:
-            screen = get_screen_at_cursor()
-            if screen:
-                return screen.geometry()
-            
-            # Fallback to QApplication if coordinate manager fails
-            app = QApplication.instance()
-            if app:
-                return app.primaryScreen().geometry()
-            return None
-            
-        except Exception:
-            return None
     
-    def _detect_off_screen_position(self, proposed_pos, widget_size):
-        """
-        Detect if a proposed widget position would place it off-screen.
-        
-        Args:
-            proposed_pos: QPoint representing the proposed widget position
-            widget_size: QSize representing the widget dimensions
-            
-        Returns:
-            dict: Information about off-screen positioning
-        """
-        screen_geometry = self._get_screen_geometry()
-        if not screen_geometry:
-            return {'off_screen': False}
-        
-        # Calculate widget bounds at proposed position
-        widget_right = proposed_pos.x() + widget_size.width()
-        widget_bottom = proposed_pos.y() + widget_size.height()
-        widget_left = proposed_pos.x()
-        widget_top = proposed_pos.y()
-        
-        # Check each edge
-        off_screen_info = {
-            'off_screen': False,
-            'off_left': widget_left < screen_geometry.left(),
-            'off_right': widget_right > screen_geometry.right(),
-            'off_top': widget_top < screen_geometry.top(),
-            'off_bottom': widget_bottom > screen_geometry.bottom()
-        }
-        
-        # Set overall off_screen flag
-        off_screen_info['off_screen'] = any([
-            off_screen_info['off_left'],
-            off_screen_info['off_right'], 
-            off_screen_info['off_top'],
-            off_screen_info['off_bottom']
-        ])
-        
-        return off_screen_info
     
-    def _adjust_position_for_screen_bounds(self, proposed_pos, widget_size):
-        """
-        Adjust a proposed position to keep the widget within screen bounds.
-        
-        Args:
-            proposed_pos: QPoint representing the proposed widget position
-            widget_size: QSize representing the widget dimensions
-            
-        Returns:
-            QPoint: Adjusted position that stays within screen bounds
-        """
-        screen_geometry = self._get_screen_geometry()
-        if not screen_geometry:
-            return proposed_pos
-        
-        adjusted_x = proposed_pos.x()
-        adjusted_y = proposed_pos.y()
-        
-        # Adjust horizontal position
-        if adjusted_x < screen_geometry.left():
-            adjusted_x = screen_geometry.left()
-        elif adjusted_x + widget_size.width() > screen_geometry.right():
-            adjusted_x = screen_geometry.right() - widget_size.width()
-        
-        # Adjust vertical position  
-        if adjusted_y < screen_geometry.top():
-            adjusted_y = screen_geometry.top()
-        elif adjusted_y + widget_size.height() > screen_geometry.bottom():
-            adjusted_y = screen_geometry.bottom() - widget_size.height()
-        
-        return QPoint(adjusted_x, adjusted_y)
 
     def _compute_offset_position(self, cursor_x, cursor_y):
         """Return the (new_x, new_y) for the widget's top-left, applying the
@@ -279,7 +175,7 @@ class ScrollWidget(QWidget):
         cursor_x, cursor_y = qt_cursor_pos.x(), qt_cursor_pos.y()
         
         # Track cursor velocity for hover detection
-        current_time = time.time()
+        current_time = time.monotonic()
         if self.last_cursor_pos is not None:
             dx = cursor_x - self.last_cursor_pos[0]
             dy = cursor_y - self.last_cursor_pos[1]
@@ -325,7 +221,7 @@ class ScrollWidget(QWidget):
             # If cursor gets close, lock the widget position
             if distance_to_widget < self.lock_threshold:
                 self.is_locked = True
-                self.last_lock_time = time.time()
+                self.last_lock_time = time.monotonic()
                 return
             
             # Otherwise, compute new position via the shared helper
@@ -342,7 +238,7 @@ class ScrollWidget(QWidget):
                     return
             
             # Track when we move to prevent false hover detection
-            self.last_move_time = time.time()
+            self.last_move_time = time.monotonic()
             self.last_widget_pos = (new_x, new_y)
             
             self.move(new_x, new_y)
@@ -356,7 +252,7 @@ class ScrollWidget(QWidget):
                 new_x, new_y = self._compute_offset_position(cursor_x, cursor_y)
 
                 # Track when we move to prevent false hover detection
-                self.last_move_time = time.time()
+                self.last_move_time = time.monotonic()
                 self.last_widget_pos = (new_x, new_y)
                 
                 self.move(new_x, new_y)
@@ -367,7 +263,7 @@ class ScrollWidget(QWidget):
             return None
         
         # Don't check hover immediately after moving to prevent false detection
-        current_time = time.time()
+        current_time = time.monotonic()
         if current_time - self.last_move_time < self.movement_cooldown:
             return None
         
@@ -419,7 +315,7 @@ class ScrollWidget(QWidget):
                 # Lock position when hovering
                 if not self.is_locked:
                     self.is_locked = True
-                    self.last_lock_time = time.time()
+                    self.last_lock_time = time.monotonic()
             else:
                 # Return to base opacity
                 self.setWindowOpacity(self.base_opacity)
@@ -452,7 +348,7 @@ class ScrollWidget(QWidget):
             else:  # 'down'
                 self.mouse.scroll(0, -self.scroll_amount)
         except Exception:
-            pass
+            logger.exception("Scroll failed")
 
     @staticmethod
     def _get_win32_cursor_pos():
@@ -506,15 +402,22 @@ class ScrollWidget(QWidget):
                 
                 # Get the window handle at the cursor position
                 hwnd = user32.WindowFromPoint(wintypes.POINT(int(cursor_pos[0]), int(cursor_pos[1])))
+                posted = False
                 if hwnd:
                     # Send mouse wheel message to the window
                     wparam = (wheel_delta << 16)
                     lparam = (int(cursor_pos[1]) << 16) | (int(cursor_pos[0]) & 0xFFFF)
                     
-                    user32.PostMessageW(hwnd, WM_MOUSEWHEEL, wparam, lparam)
+                    posted = bool(user32.PostMessageW(hwnd, WM_MOUSEWHEEL, wparam, lparam))
+
+                if not posted:
+                    # No window under the cursor, or the message was refused
+                    # (e.g. the target runs elevated): send a real wheel event.
+                    self._pynput_scroll()
                     
             except Exception:
                 # Fallback to pynput scrolling if Windows API fails
+                logger.debug("Win32 scroll failed; falling back to pynput", exc_info=True)
                 self._pynput_scroll()
         
     def set_active(self, active):
@@ -530,33 +433,22 @@ class ScrollWidget(QWidget):
             try:
                 pos = self._get_qt_cursor_position()
                 self.update_position(pos)
-            except:
+            except Exception:
                 pass
         else:
-            # Stop any active scrolling when deactivated            self.stop_scrolling()
+            # Stop any active scrolling when deactivated
+            self.stop_scrolling()
             self._set_hover(None)
             # Hide the widget when deactivated
             self.hide()
         self.update()  # Trigger repaint
     
-    def showEvent(self, event):
-        """Override show event to ensure widget appears on top."""
-        super().showEvent(event)
-        # Only raise on non-macOS platforms to prevent focus stealing
-        if sys.platform != "darwin":
-            self.raise_()
     
     def changeEvent(self, event):
         """Handle window state changes."""
         super().changeEvent(event)
         # Keep it simple - no special macOS handling
     
-    def set_offset(self, distance=None, angle=None):
-        """Set the offset distance and angle for positioning relative to cursor."""
-        if distance is not None:
-            self.offset_distance = distance
-        if angle is not None:
-            self.offset_angle = angle
     
     def set_scroll_speed(self, interval=None, amount=None):
         """Set the scroll speed settings."""
@@ -576,15 +468,4 @@ class ScrollWidget(QWidget):
         if self.current_hover is None:
             self.setWindowOpacity(self.base_opacity)
     
-    def set_unlock_threshold(self, threshold: int):
-        """Update the unlock threshold for the widget."""
-        self.unlock_threshold = threshold
     
-    def force_unlock(self):
-        """Force unlock the widget if it gets stuck."""
-        if self.is_locked:
-            self.is_locked = False
-            self.last_lock_time = 0
-            # Force a position update
-            if self.last_cursor_pos is not None:
-                self.update_position(self.last_cursor_pos)

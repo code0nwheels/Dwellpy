@@ -40,10 +40,12 @@ dwellpy/
 Responsible for application startup and component initialization.
 
 **Key Responsibilities:**
-- Parse command-line arguments
-- Initialize core components
-- Set up dependency injection
-- Handle application lifecycle
+- Platform integration at startup (Linux desktop entry)
+- Signal handling so Ctrl+C / termination quit cleanly
+
+Startup itself lives in `dwellpy/main.py`: logging, DPI awareness, the single-instance
+lock, and a crash handler that logs unexpected errors and releases a held drag instead
+of letting the process die. Components are built and wired in `managers/lifecycle/`.
 
 ### Core (`dwellpy/core/`)
 
@@ -51,9 +53,8 @@ Contains the fundamental functionality that makes dwell-clicking work.
 
 **Components:**
 - **`click_manager.py`**: Executes mouse clicks and drag operations
-- **`dwell_algorithm.py`**: Implements dwell detection algorithms
-- **`input_manager.py`**: Handles input device tracking and position monitoring
-- **`detection/`**: Dwell detection components and movement analysis
+- **`dwell_algorithm.py`**: Dwell detection, timed with a monotonic clock so the dwell time does not depend on the polling rate
+- **`input_manager.py`**: Polls the cursor on the GUI thread; goes idle only when no dwell is being timed
 
 **Key Features:**
 - Real-time cursor position tracking
@@ -72,45 +73,33 @@ User interface components with a focus on accessibility and dwell interaction.
   - `ui_contraction.py`: UI contraction/expansion logic
   - `menu_drawing.py`: Menu widget drawing
   - `scroll_drawing.py`: Scroll widget drawing
+  - `floating_widget.py`: Base class shared by the scroll and menu widgets
+  - `widget_coordination.py`: Positioning and show/hide logic for the floating widgets
 - **`menu_widget.py`**: Floating menu widget implementation
 - **`scroll_widget.py`**: Floating scroll widget implementation
 - **`dialogs/`**: Settings and configuration dialogs
 
-#### Settings Dialog Architecture (Recent Improvement)
-
-The settings dialog has been successfully modularized from a single 1,451-line file into a well-organized, maintainable structure with improved accessibility and user experience:
+#### Settings Dialog
 
 ```
-dwellpy/ui/dialogs/settings/
-├── components/           # Reusable UI components
-│   ├── ui_components.py  # UI helper functions (headers, buttons, styling)
-│   ├── event_handlers.py # Event handling logic and hover functionality
-│   └── __init__.py
-├── tabs/                 # Individual settings tabs
-│   ├── dwell_movement_tab.py    # Dwell timing and movement settings
-│   ├── visual_feedback_tab.py   # Transparency and click feedback
-│   ├── scroll_widget_tab.py     # Scroll widget configuration
-│   ├── menu_widget_tab.py       # Menu item size settings
-│   ├── general_tab.py           # Startup and UI behavior
-│   └── __init__.py
-└── settings_dialog.py    # Main dialog orchestrator (~300 lines)
+dwellpy/ui/dialogs/
+├── settings_dialog.py    # Dialog shell: window, tab container, signal wiring
+├── exit_dialog.py        # Exit confirmation
+└── settings/
+    ├── components/
+    │   ├── ui_components.py  # UI helper functions (headers, buttons, styling)
+    │   └── event_handlers.py # What each control does when changed or hovered
+    └── tabs/
+        ├── dwell_movement_tab.py    # Dwell timing and movement settings
+        ├── general_tab.py           # Startup and toolbar behaviour
+        ├── visual_feedback_tab.py   # Transparency and click feedback
+        └── widgets_tab.py           # Scroll and menu widget settings
 ```
 
-**Benefits of the new structure:**
-- **Maintainability**: Each tab is a focused, manageable module (~100-150 lines each)
-- **Reusability**: UI components and event handlers can be shared across tabs
-- **Organization**: Related functionality is logically grouped into 3 main tabs (Behavior, Visual, Widgets)
-- **Preserved Functionality**: All original features maintained with improved organization
-- **Developer Experience**: Easier to locate and modify specific settings
-- **Accessibility**: Enhanced keyboard navigation, tooltips, and consistent sizing
-- **User Experience**: More compact layout with better visual hierarchy
-
-**Design Patterns Used:**
-- **Component Pattern**: Reusable UI components (headers, buttons, sliders)
-- **Event Handler Pattern**: Centralized event handling with hover functionality
-- **Tab Pattern**: Each settings category in its own focused module
-- **Orchestrator Pattern**: Main dialog coordinates tab creation and signal connections
-- **Accessibility Pattern**: Consistent sizing, keyboard navigation, and visual feedback
+Settings apply immediately and are written to disk shortly afterwards. They are stored
+in the per-user data directory (`%APPDATA%\Dwellpy` on Windows,
+`~/Library/Application Support/Dwellpy` on macOS, `~/.local/share/Dwellpy` on Linux),
+validated value by value on load (`config/settings_schema.py`), and saved atomically.
 
 ### Managers (`dwellpy/managers/`)
 
@@ -253,16 +242,16 @@ self.settings_manager.set_setting('dwell_time', new_value)
 
 ## Testing Strategy
 
-### Current Testing
-- Manual testing across platforms
-- Accessibility testing with assistive technologies
-- Performance testing with various input devices
+### Automated
+- `pytest` suite in `tests/`: dwell timing, cursor polling, click handling, settings
+  validation/persistence/migration, multi-monitor window placement, the settings dialog,
+  and an end-to-end wiring test of the real application objects
+- Runs with Qt's offscreen platform and a fake mouse: no display needed, nothing is clicked
+- CI runs the suite and `ruff` on Linux and Windows for every pull request
 
-### Future Testing Plans
-- Automated unit tests for core components
-- Integration tests for UI workflows
-- Accessibility compliance testing
-- Performance benchmarking
+### Manual
+- Widget placement, click feel and scrolling in real applications on each platform
+- Accessibility testing with assistive technologies
 
 ## Future Architecture Considerations
 
@@ -280,6 +269,6 @@ self.settings_manager.set_setting('dwell_time', new_value)
 
 ## Conclusion
 
-Dwellpy's architecture emphasizes modularity, accessibility, and maintainability. The recent settings dialog modularization demonstrates the project's commitment to code quality and developer experience while preserving all functionality for end users.
+Dwellpy's architecture emphasizes modularity, accessibility, and maintainability. 
 
-The architecture provides a solid foundation for future enhancements while maintaining the accessibility-first approach that makes Dwellpy valuable for users with motor disabilities. 
+The architecture provides a solid foundation for future enhancements while maintaining the accessibility-first approach that makes Dwellpy valuable for users with motor disabilities.
