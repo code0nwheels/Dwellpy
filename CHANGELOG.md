@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.4](https://github.com/code0nwheels/Dwellpy/compare/v0.12.3...v0.12.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* correct dwell timing, settings and exit handling; add tests and CI ([#63](https://github.com/code0nwheels/Dwellpy/issues/63)) ([fb737c5](https://github.com/code0nwheels/Dwellpy/commit/fb737c5805465de40cbd21abcd479cdf3e21682b))
+* correct scroll target and visible clicks under display scaling ([#61](https://github.com/code0nwheels/Dwellpy/issues/61)) ([c2af113](https://github.com/code0nwheels/Dwellpy/commit/c2af113a27a8ae532aafd1eb3615731ea5d8ef50))
+
 ## [0.12.3](https://github.com/code0nwheels/Dwellpy/compare/v0.12.2...v0.12.3) (2026-11-13)
 
 
