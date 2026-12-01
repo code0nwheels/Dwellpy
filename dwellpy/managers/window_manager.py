@@ -2,7 +2,7 @@
 
 import logging
 
-from PyQt6.QtCore import QPoint
+from PyQt6.QtCore import QPoint, Qt
 
 from ..utils.helpers import center_window
 from ..utils.screen_geometry import clamp_window_position
@@ -68,6 +68,15 @@ class WindowManager:
     def update_drag_position(self, event, window):
         """Update window position during drag."""
         if not self.is_dragging:
+            return
+
+        # The toolbar may only move while the mouse button is really held.
+        # If the release never reached us (it can be swallowed when another
+        # window appears under the cursor mid-click), the drag would stay
+        # "on" and the toolbar would follow the cursor on every hover.
+        if not (event.buttons() & Qt.MouseButton.LeftButton):
+            logger.debug("Drag ended without a release event; stopping it")
+            self.stop_drag(event, window)
             return
             
         # Calculate movement delta
