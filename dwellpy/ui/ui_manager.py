@@ -9,14 +9,16 @@ from .menu_widget import MenuWidget
 from .components.cursor_movement_detector import CursorMovementDetector
 from .components.ui_contraction import UIContractionManager
 from .components.widget_coordination import WidgetCoordinationMixin
+from .burn_in import BurnInController
 import time
 import os
 
 from ..config.constants import (
-    Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
+    BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
     CONTRACT_DELAY, EXPAND_DELAY, WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING, MENU_ITEM_SIZE_DEFAULT
 )
-from ..utils.helpers import get_asset_path
+from ..utils.helpers import get_asset_path, load_icon_pixmap
+from . import theme
 
 
 class DwellClickerUI(WidgetCoordinationMixin):
@@ -105,11 +107,20 @@ class DwellClickerUI(WidgetCoordinationMixin):
         # UI setup
         self.setup_ui()
 
+        # OLED burn-in protection (orbit, dim, drift); configured in connect_managers
+        self.burn_in = BurnInController(self)
+        self.window_manager.burn_in = self.burn_in
+
         # Register button commands
         self.register_button_commands()
 
     def _build_button_styles(self):
-        """Precompute the small set of stylesheets used by update_button_states()."""
+        """Precompute the small set of stylesheets used by update_button_states().
+
+        Colours come from the current theme; call apply_theme() to rebuild
+        them after the theme (or its drift) changes.
+        """
+        p = theme.current()
         base = (
             f"border-radius: {BORDER_RADIUS}px;\n"
             "font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;\n"
@@ -132,56 +143,58 @@ class DwellClickerUI(WidgetCoordinationMixin):
                 "}"
             )
 
+        def accent(color, hover, include_font=True):
+            # Dark fills the button with the accent; OLED only outlines it
+            return make(p.fill(color), p.text, color,
+                        p.hover_fill(hover), hover, include_font=include_font)
+
         # Distinct visual states used across all buttons.
         return {
             # Click-mode buttons (LEFT/DOUBLE/DRAG/RIGHT)
-            "click_blue_default": make(
-                Colors.BLUE_ACCENT, Colors.TEXT_COLOR, Colors.BLUE_ACCENT,
-                Colors.BLUE_HOVER, Colors.BLUE_HOVER,
-            ),
-            "click_dark_normal": make(
-                Colors.DARK_BUTTON_BG, Colors.TEXT_COLOR, Colors.BORDER_COLOR,
-                "#3d3d3d", Colors.BLUE_ACCENT,
-            ),
-            "click_red_temporary": make(
-                Colors.RED_ACCENT, Colors.TEXT_COLOR, Colors.RED_ACCENT,
-                Colors.RED_HOVER, Colors.RED_HOVER,
-            ),
+            "click_blue_default": accent(p.blue, p.blue_hover),
+            "click_dark_normal": make(p.button_bg, p.text, p.border, p.gray_hover, p.blue),
+            "click_red_temporary": accent(p.red, p.red_hover),
             # Disabled / inactive style: shared by click buttons when inactive,
             # by SETUP/MOVE when inactive, and by SCROLL/MENU when inactive.
-            "inactive_gray": make(
-                Colors.DARK_BUTTON_BG, Colors.DISABLED_TEXT, Colors.BORDER_COLOR,
-                "#3d3d3d", "#5d5d5d",
-            ),
+            "inactive_gray": make(p.button_bg, p.disabled_text, p.border, p.gray_hover, p.light_hover),
             # EXIT button variants
-            "util_active_exit": make(
-                Colors.DARK_BUTTON_BG, Colors.TEXT_COLOR, Colors.BORDER_COLOR,
-                "#3d3d3d", Colors.RED_ACCENT,
-            ),
-            "util_inactive_exit": make(
-                Colors.DARK_BUTTON_BG, Colors.DISABLED_TEXT, Colors.BORDER_COLOR,
-                "#3d3d3d", Colors.RED_ACCENT,
-            ),
+            "util_active_exit": make(p.button_bg, p.text, p.border, p.gray_hover, p.red),
+            "util_inactive_exit": make(p.button_bg, p.disabled_text, p.border, p.gray_hover, p.red),
             # SETUP/MOVE/SCROLL/MENU active-but-feature-disabled style
-            "util_active_normal": make(
-                Colors.DARK_BUTTON_BG, Colors.TEXT_COLOR, Colors.BORDER_COLOR,
-                "#3d3d3d", "#5d5d5d",
-            ),
+            "util_active_normal": make(p.button_bg, p.text, p.border, p.gray_hover, p.light_hover),
             # Feature-enabled green style (SCROLL/MENU when active and enabled)
-            "feature_active_green": make(
-                Colors.GREEN_ACCENT, Colors.TEXT_COLOR, Colors.GREEN_ACCENT,
-                Colors.GREEN_HOVER, Colors.GREEN_HOVER,
-            ),
+            "feature_active_green": accent(p.green, p.green_hover),
             # ON/OFF button — no color/font; only bg + border + radius
-            "on_green": make(
-                Colors.GREEN_ACCENT, Colors.TEXT_COLOR, Colors.GREEN_ACCENT,
-                Colors.GREEN_HOVER, Colors.GREEN_HOVER, include_font=False,
-            ),
-            "off_red": make(
-                Colors.RED_ACCENT, Colors.TEXT_COLOR, Colors.RED_ACCENT,
-                Colors.RED_HOVER, Colors.RED_HOVER, include_font=False,
-            ),
+            "on_green": accent(p.green, p.green_hover, include_font=False),
+            "off_red": accent(p.red, p.red_hover, include_font=False),
         }
+
+    def apply_theme(self, reload_icons=True):
+        """Restyle the toolbar and floating widgets with the current theme.
+
+        reload_icons=False is the cheap path used by the colour drift, which
+        changes outline/accent colours but not icon brightness.
+        """
+        self._styles = self._build_button_styles()
+        self._last_applied_style = {}
+        self.window.setStyleSheet(theme.toolbar_background_style())
+        if reload_icons:
+            for button_id, button in self.buttons.items():
+                icon = self._load_icon(button_id)
+                if icon is not None:
+                    button.setIcon(icon)
+            self.menu_widget.reload_icons()
+        self.update_button_states()
+        self.contraction_manager.apply_theme(reload_icons=reload_icons)
+        self.scroll_widget.update()
+        self.menu_widget.update()
+
+    def _load_icon(self, button_id):
+        """The button's icon at the theme's icon brightness, or None."""
+        icon_path = self._get_icon_path(button_id)
+        if not icon_path or not os.path.exists(icon_path):
+            return None
+        return QIcon(load_icon_pixmap(os.path.basename(icon_path), theme.current().icon_opacity))
 
     def _apply_style(self, button_id, style_key):
         """Set a button's stylesheet only if it differs from the last applied one."""
@@ -202,6 +215,10 @@ class DwellClickerUI(WidgetCoordinationMixin):
         # Give exit manager a reference to this UI manager for cleanup
         self.exit_manager.ui_manager = self
         
+        # Theme first, so everything below is styled once in the right colours
+        if theme.set_theme(self.settings_manager.get_setting('theme', 'dark')) is not theme.DARK:
+            self.apply_theme()
+
         # Apply transparency settings once settings manager is connected
         self.apply_transparency_settings()
         
@@ -230,6 +247,13 @@ class DwellClickerUI(WidgetCoordinationMixin):
         
         # Apply contraction settings LAST, after all button states are set
         self.contraction_manager.apply_contraction_settings()
+
+        self.burn_in.apply_settings()
+
+    def update_theme(self, name):
+        """Switch theme live (from the settings dialog)."""
+        theme.set_theme(name)
+        self.apply_theme()
     
     def register_button_commands(self):
         """Register button commands with the button manager."""
@@ -250,7 +274,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
         self.window = QMainWindow()
         self.window.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.window.setFixedHeight(60)  # Set fixed height for the toolbar
-        self.window.setStyleSheet(f"background-color: {Colors.DARK_BG};")
+        self.window.setStyleSheet(theme.toolbar_background_style())
         
         # Set window icon for taskbar display
         try:
@@ -271,6 +295,9 @@ class DwellClickerUI(WidgetCoordinationMixin):
         # Add close event handler for both widgets cleanup
         original_close_event = self.window.closeEvent
         def close_event_handler(event):
+            burn_in = getattr(self, 'burn_in', None)
+            if burn_in is not None:
+                burn_in.stop()
             self.cleanup_scroll_widget()
             self.cleanup_menu_widget()
             if original_close_event:
@@ -281,7 +308,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
         
         # Create central widget
         central_widget = QWidget()
-        central_widget.setStyleSheet(f"background-color: {Colors.DARK_BG};")
+        central_widget.setObjectName(theme.TOOLBAR_CENTRAL)  # styled by the window's sheet
         self.window.setCentralWidget(central_widget)
         
         # Create button layout
@@ -375,10 +402,18 @@ class DwellClickerUI(WidgetCoordinationMixin):
         # Convert percentage to opacity (70% transparent = 0.3 opaque)
         self._transparent_opacity = (100 - transparency_level) / 100.0
 
-        if self._transparency_enabled and not self.is_cursor_over_window:
-            self.window.setWindowOpacity(self._transparent_opacity)
-        else:
+        self.refresh_window_opacity()
+
+    def refresh_window_opacity(self):
+        """Opaque under the cursor; otherwise the lower of transparency and burn-in dim."""
+        if self.is_cursor_over_window:
             self.window.setWindowOpacity(1.0)
+            return
+        opacity = self._transparent_opacity if self._transparency_enabled else 1.0
+        burn_in = getattr(self, 'burn_in', None)  # not yet created during setup_ui
+        if burn_in is not None:
+            opacity = min(opacity, burn_in.away_opacity_cap())
+        self.window.setWindowOpacity(opacity)
     
 
     
@@ -427,6 +462,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
         self.is_cursor_over_window = True
         self.opacity_timer.stop()  # Cancel any pending transparency change
         self.contraction_manager.contract_timer.stop()  # Cancel any pending contraction
+        self.burn_in.pointer_entered()  # undim and cancel any pending dim
 
         # Always make opaque when cursor is over window
         self.set_opaque()
@@ -449,6 +485,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
             # Add a small delay before making transparent to avoid flickering
             # when cursor moves between buttons
             self.opacity_timer.start(100)  # 100ms delay
+        self.burn_in.pointer_left()  # dim after the configured time away
         
         # Start contraction timer if contraction is enabled and UI is not already contracted
         if (self.settings_manager and 
@@ -466,8 +503,8 @@ class DwellClickerUI(WidgetCoordinationMixin):
     
     def set_transparent(self):
         """Make the window transparent if cursor is not over it and transparency is enabled."""
-        if not self.is_cursor_over_window and self._transparency_enabled:
-            self.window.setWindowOpacity(self._transparent_opacity)
+        if not self.is_cursor_over_window:
+            self.refresh_window_opacity()
     
     def create_button(self, text, color, button_id):
         """Create a styled button with hover behavior."""
@@ -477,64 +514,13 @@ class DwellClickerUI(WidgetCoordinationMixin):
         button.setObjectName(button_id)  # Store ID as object name
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         
-        # Load and set icon
-        icon_path = self._get_icon_path(button_id)
-        if icon_path and os.path.exists(icon_path):
-            icon = QIcon(icon_path)
+        # Load and set icon (update_button_states() applies the stylesheet)
+        icon = self._load_icon(button_id)
+        if icon is not None:
             # Scale icon to fit button size minus padding
             icon_size = min(BUTTON_SIZE[0], BUTTON_SIZE[1]) - 10
             button.setIcon(icon)
             button.setIconSize(QSize(icon_size, icon_size))
-        
-        # Style the button using Qt stylesheets
-        if color == "blue":
-            button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.BORDER_COLOR};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.BLUE_ACCENT};
-                }}
-            """)
-        elif color == "green":
-            button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.BORDER_COLOR};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.GREEN_ACCENT};
-                }}
-            """)
-        elif color == "gray":
-            button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.BORDER_COLOR};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: #3d3d3d;
-                    border: 1px solid #5d5d5d;
-                }}
-            """)
-        elif color == "red":
-            button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.BORDER_COLOR};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.DARK_BUTTON_BG};
-                    border: 1px solid {Colors.RED_ACCENT};
-                }}
-            """)
         
         # Connect signals
         button.clicked.connect(lambda: self.on_button_click(button_id))
@@ -610,9 +596,9 @@ class DwellClickerUI(WidgetCoordinationMixin):
             self._apply_style(self.current_mode, "click_red_temporary")
 
         # ON/OFF button - icon + style
-        icon_path = self._get_icon_path("ON_OFF")
-        if icon_path and os.path.exists(icon_path):
-            self.buttons["ON_OFF"].setIcon(QIcon(icon_path))
+        icon = self._load_icon("ON_OFF")
+        if icon is not None:
+            self.buttons["ON_OFF"].setIcon(icon)
         self._apply_style("ON_OFF", "on_green" if self.is_active else "off_red")
 
         # Utility buttons

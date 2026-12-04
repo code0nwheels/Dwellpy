@@ -252,6 +252,30 @@ This section controls the appearance and behavior of the hamburger menu widget.
 - **Increase threshold**: If you find the widgets move too easily when you're trying to interact with them.
 - **Decrease threshold**: If the widgets feel sluggish or hard to move.
 
+## OLED Tab
+
+Settings for OLED screens, which can keep a faint image of anything that stays
+in one place for a long time. Everything here is off by default.
+
+### Theme
+- **Dark**: the classic grey toolbar.
+- **OLED (true black)**: black background, thin dim outlines and dimmed icons.
+  Active buttons are shown with a coloured outline instead of a solid colour.
+  It also applies to the scroll and menu widgets. The settings dialog keeps the dark look.
+
+### Burn-in protection
+- **Pixel orbit**: shifts the toolbar a few pixels around a small circle now and then
+  (**Orbit distance** 1-8 px, **Orbit step every** 10 s - 1 h). It never moves while
+  the pointer is over the toolbar, while you are dragging it, or while a dwell is timing,
+  and it never changes your saved position.
+- **Dim when the pointer is elsewhere**: after **Dim after** (5 s - 1 h) away, the toolbar
+  fades to **Dimmed opacity** (5-100%, default 15%). It comes back the moment the pointer enters it.
+  It never goes below 5%. Very low values make the dimmed toolbar hard to find. This works together with window
+  transparency: the toolbar uses whichever is lower.
+- **Slowly drift outline colour and brightness**: outlines and text wander slightly in
+  colour, and everything in brightness (±15%), over several minutes. Red, green and blue
+  keep their hue, because they mean something (temporary mode, on/off, default mode).
+
 ## Click Mode Settings
 
 ### Understanding Click Modes
@@ -290,6 +314,7 @@ You can change which mode serves as your default (the one you return to after te
 - **Behavior tab**: Start here for basic functionality setup and startup behavior
 - **Visual tab**: Customize appearance and feedback
 - **Widgets tab**: Configure scrolling helper and menu appearance
+- **OLED tab**: Theme and burn-in protection
 
 ### Accessibility Features
 - **Keyboard navigation**: Use Tab to move between controls, Enter to activate buttons, Escape to cancel

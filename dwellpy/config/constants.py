@@ -58,7 +58,16 @@ WIDGET_UNLOCK_THRESHOLD_MIN = 100      # Minimum unlock threshold (pixels)
 WIDGET_UNLOCK_THRESHOLD_MAX = 300      # Maximum unlock threshold (pixels)
 WIDGET_UNLOCK_THRESHOLD_DEFAULT = 150  # Default unlock threshold
 
-# Color Scheme - Dark Theme
+# Theme and OLED burn-in protection
+THEMES = ['dark', 'oled']
+DEFAULT_THEME = 'dark'
+BURNIN_ORBIT_PX_MIN, BURNIN_ORBIT_PX_MAX = 1, 8
+BURNIN_ORBIT_SECS_MIN, BURNIN_ORBIT_SECS_MAX = 10, 3600
+BURNIN_DIM_AFTER_MIN, BURNIN_DIM_AFTER_MAX = 5, 3600
+# Never dim below this: the toolbar must stay findable on screen
+BURNIN_DIM_OPACITY_MIN, BURNIN_DIM_OPACITY_MAX = 5, 100
+
+# Color Scheme - Dark Theme (the palettes themselves live in dwellpy/ui/theme.py)
 class Colors:
     # Primary colors
     DARK_BG = "#1e1e1e"          # Main dark background
@@ -82,44 +91,6 @@ class Colors:
     RED_HOVER = "#d63031"        # Red hover state
     GRAY_HOVER = "#3d3d3d"       # Gray hover state
     LIGHT_HOVER = "#5d5d5d"      # Light gray hover
-
-# Button Styles
-BUTTON_STYLES = {
-    'base': {
-        'background-color': Colors.DARK_BUTTON_BG,
-        'color': Colors.TEXT_COLOR,
-        'border': f'1px solid {Colors.BORDER_COLOR}',
-        'border-radius': f'{BORDER_RADIUS}px',
-        'font-family': "'Helvetica Neue', Helvetica, Arial, sans-serif",
-        'font-size': '9pt',
-        'font-weight': 'bold'
-    },
-    'blue': {
-        'background-color': Colors.BLUE_ACCENT,
-        'border': f'1px solid {Colors.BLUE_ACCENT}',
-        'hover-background': Colors.BLUE_HOVER,
-        'hover-border': Colors.BLUE_HOVER
-    },
-    'green': {
-        'background-color': Colors.GREEN_ACCENT,
-        'border': f'1px solid {Colors.GREEN_ACCENT}',
-        'hover-background': Colors.GREEN_HOVER,
-        'hover-border': Colors.GREEN_HOVER
-    },
-    'red': {
-        'background-color': Colors.RED_ACCENT,
-        'border': f'1px solid {Colors.RED_ACCENT}',
-        'hover-background': Colors.RED_HOVER,
-        'hover-border': Colors.RED_HOVER
-    },
-    'gray': {
-        'hover-background': Colors.GRAY_HOVER,
-        'hover-border': Colors.LIGHT_HOVER
-    },
-    'disabled': {
-        'color': Colors.DISABLED_TEXT
-    }
-}
 
 # Font Configuration
 class Fonts:
@@ -167,7 +138,15 @@ DEFAULT_SETTINGS = {
     'polling_idle_threshold': 10,
     'click_color_drag_down': '#9c27b0',
     'click_color_drag_up': '#673ab7',
-    'click_color_middle': '#00bcd4'
+    'click_color_middle': '#00bcd4',
+    'theme': DEFAULT_THEME,
+    'burnin_orbit_enabled': False,
+    'burnin_orbit_px': 3,
+    'burnin_orbit_secs': 60,
+    'burnin_dim_enabled': False,
+    'burnin_dim_after_secs': 30,
+    'burnin_dim_opacity': 15,
+    'burnin_drift_enabled': False,
 }
 
 # Available Click Modes

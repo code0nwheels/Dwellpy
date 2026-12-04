@@ -22,6 +22,10 @@ class WindowManager:
         self.is_dragging = False
         self.drag_start_position = None
         self.window_start_position = None
+
+        # Set by the UI: the burn-in orbit shifts the toolbar a few pixels, and
+        # that shift must never be saved as the user's position.
+        self.burn_in = None
     
     def load_position(self, window):
         """Load window position from settings and apply it."""
@@ -39,7 +43,11 @@ class WindowManager:
     
     def save_position(self, window):
         """Save current window position to settings."""
-        position = (window.x(), window.y())
+        if self.burn_in is not None:
+            pos = self.burn_in.user_position()
+            position = (pos.x(), pos.y())
+        else:
+            position = (window.x(), window.y())
         self.settings_manager.set_setting('window_position', position)
         self.settings_manager.save_settings()
     

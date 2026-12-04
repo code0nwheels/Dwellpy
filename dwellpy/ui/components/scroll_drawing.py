@@ -3,6 +3,8 @@
 from PyQt6.QtCore import Qt, QRect, QPoint
 from PyQt6.QtGui import QColor, QBrush, QPen
 
+from .. import theme
+
 
 class ScrollDrawingManager:
     """Manages drawing and painting for the scroll widget."""
@@ -12,18 +14,18 @@ class ScrollDrawingManager:
     
     def draw_scroll_widget(self, painter):
         """Draw the scroll widget with arrows."""
-        # Draw background with rounded corners
+        palette = theme.current()
+        # Draw background with rounded corners (slightly different when locked)
         if self.scroll_widget.is_locked:
-            # Slightly different color when locked
-            background_color = QColor(40, 40, 40, 220)  # Darker when locked
+            background_color = QColor(*palette.widget_bg_locked)
         else:
-            background_color = QColor(30, 30, 30, 200)  # Normal
+            background_color = QColor(*palette.widget_bg)
             
         painter.setBrush(QBrush(background_color))
         
         # Draw border to indicate lock state
         if self.scroll_widget.is_locked:
-            painter.setPen(QPen(QColor(0, 120, 215), 2))  # Blue border when locked
+            painter.setPen(QPen(QColor(palette.blue), 2))  # Accent border when locked
         else:
             painter.setPen(Qt.PenStyle.NoPen)
             
@@ -44,23 +46,23 @@ class ScrollDrawingManager:
         else:
             button_rect = QRect(5, button_height + 5, self.scroll_widget.width() - 10, button_height - 10)
         
+        palette = theme.current()
         # Draw button background
         if self.scroll_widget.is_scrolling and self.scroll_widget.scroll_direction == direction:
-            # Actively scrolling - use bright blue
-            color = QColor(0, 150, 255)
+            # Actively scrolling
+            color = QColor(*palette.scroll_active)
         elif is_hovered:
-            # Just hovering - use medium blue
-            color = QColor(0, 120, 215)
+            # Just hovering
+            color = QColor(palette.blue)
         else:
-            # Not hovered - dark gray
-            color = QColor(60, 60, 60)
+            color = QColor(*palette.widget_fill)
             
         painter.setBrush(QBrush(color))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(button_rect, 5, 5)
         
         # Draw arrow
-        painter.setPen(QPen(QColor(255, 255, 255), 2))
+        painter.setPen(QPen(QColor(*palette.widget_glyph), 2))
         
         # Calculate arrow points
         center_x = button_rect.center().x()
