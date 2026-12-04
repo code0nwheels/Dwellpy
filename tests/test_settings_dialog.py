@@ -99,3 +99,28 @@ def test_sliders_update_settings(dialog, manager):
     assert manager.get_setting("dwell_time") == pytest.approx(0.7)
     assert manager.dwell_detector.dwell_time == pytest.approx(0.7)
     assert manager.get_setting("move_limit") == 9
+
+
+def test_oled_tab_sets_theme_and_burn_in_settings(dialog, manager):
+    dialog.theme_radios["oled"].setChecked(True)
+    assert manager.get_setting("theme") == "oled"
+    dialog.theme_radios["dark"].setChecked(True)
+    assert manager.get_setting("theme") == "dark"
+
+    dialog.burnin_orbit_check.setChecked(True)
+    assert manager.get_setting("burnin_orbit_enabled") is True
+    assert dialog.burnin_orbit_secs_frame.isEnabled()
+
+    # The slider counts in 10 s steps
+    dialog.burnin_orbit_secs_slider.setValue(12)
+    assert manager.get_setting("burnin_orbit_secs") == 120
+
+    dialog.burnin_dim_opacity_slider.setValue(dialog.burnin_dim_opacity_slider.minimum())
+    assert manager.get_setting("burnin_dim_opacity") == 5
+
+
+def test_oled_tab_arrows_repeat_on_hover(dialog, manager):
+    before = dialog.burnin_dim_after_secs_slider.value()
+    dialog.event_handlers.perform_action("burnin_dim_after_secs", "plus")
+    assert dialog.burnin_dim_after_secs_slider.value() == before + 1
+    assert manager.get_setting("burnin_dim_after_secs") == (before + 1) * 5

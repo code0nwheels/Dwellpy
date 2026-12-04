@@ -7,12 +7,13 @@ from PyQt6.QtWidgets import QPushButton, QWidget, QHBoxLayout, QVBoxLayout
 from PyQt6.QtCore import Qt, QTimer, QSize
 from PyQt6.QtGui import QIcon
 
+from .. import theme
 from ...config.constants import (
-    Colors, BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
+    BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
     CONTRACT_BUTTON_SIZE, DEFAULT_EXPANSION_DIRECTION, ICON_MAPPING
 )
 from ...utils.coordinate_manager import get_cursor_position_tuple
-from ...utils.helpers import get_asset_path
+from ...utils.helpers import get_asset_path, load_icon_pixmap
 from ...utils.screen_geometry import screen_rect_for
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ class UIContractionManager:
     def _rebuild_layout(self, direction):
         """Rebuild the UI layout with the specified direction."""
         window = self.ui_manager.window
+        self._reset_burn_in_offset()
         current_pos = window.pos()
         total_buttons = len(self.ui_manager.buttons)
 
@@ -107,7 +109,7 @@ class UIContractionManager:
         # reparented into new_layout first, then shown — so they never paint as
         # children of the still-installed (smaller) old central widget.
         new_central_widget = QWidget()
-        new_central_widget.setStyleSheet(f"background-color: {Colors.DARK_BG};")
+        new_central_widget.setObjectName(theme.TOOLBAR_CENTRAL)  # styled by the window's sheet
         new_central_widget.setLayout(new_layout)
 
         button_order = ["ON_OFF", "LEFT", "DOUBLE", "DRAG", "RIGHT", "SCROLL", "MENU", "SETUP", "MOVE", "EXIT"]
@@ -268,54 +270,44 @@ class UIContractionManager:
         
         # Set the icon and clear any text
         icon_path = self._get_icon_path(icon_id)
+        palette = theme.current()
         if icon_path and os.path.exists(icon_path):
-            icon = QIcon(icon_path)
+            icon = QIcon(load_icon_pixmap(os.path.basename(icon_path), palette.icon_opacity))
             # Scale icon to fit button size minus padding
             icon_size = min(CONTRACT_BUTTON_SIZE[0], CONTRACT_BUTTON_SIZE[1]) - 10
             self.contracted_button.setIcon(icon)
             self.contracted_button.setIconSize(QSize(icon_size, icon_size))
             self.contracted_button.setText("")  # Clear text to show only icon
         
-        # Update button style to match current state (no font styling for icons)
-        if not self.ui_manager.is_active:
-            # OFF state - red like the ON/OFF button when off
-            self.contracted_button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.RED_ACCENT};
-                    border: 1px solid {Colors.RED_ACCENT};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.RED_HOVER};
-                    border: 1px solid {Colors.RED_HOVER};
-                }}
-            """)
-        elif self.ui_manager.is_temporary_mode:
-            # Temporary mode - red like temporary mode buttons
-            self.contracted_button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.RED_ACCENT};
-                    border: 1px solid {Colors.RED_ACCENT};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.RED_HOVER};
-                    border: 1px solid {Colors.RED_HOVER};
-                }}
-            """)
+        # Match the toolbar: red when off or in a temporary mode, blue in the
+        # default mode. The OLED theme outlines instead of filling.
+        if not self.ui_manager.is_active or self.ui_manager.is_temporary_mode:
+            color, hover = palette.red, palette.red_hover
         else:
-            # Default mode - blue like the default mode buttons
-            self.contracted_button.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {Colors.BLUE_ACCENT};
-                    border: 1px solid {Colors.BLUE_ACCENT};
-                    border-radius: {BORDER_RADIUS}px;
-                }}
-                QPushButton:hover {{
-                    background-color: {Colors.BLUE_HOVER};
-                    border: 1px solid {Colors.BLUE_HOVER};
-                }}
-            """)
+            color, hover = palette.blue, palette.blue_hover
+        self.contracted_button.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {palette.fill(color)};
+                border: 1px solid {color};
+                border-radius: {BORDER_RADIUS}px;
+            }}
+            QPushButton:hover {{
+                background-color: {palette.hover_fill(hover)};
+                border: 1px solid {hover};
+            }}
+        """)
+
+    def _reset_burn_in_offset(self):
+        # Contract/expand positions are worked out from the window position;
+        # take the orbit's few-pixel shift out first so it never accumulates.
+        burn_in = getattr(self.ui_manager, 'burn_in', None)
+        if burn_in is not None:
+            burn_in.reset_offset()
+
+    def apply_theme(self, reload_icons=True):
+        """Restyle the contracted button after a theme change."""
+        if self.contracted_button and self.is_contracted:
+            self.update_contracted_button_state()
     
     def _get_icon_path(self, button_id):
         """Get the icon path for a button ID."""
@@ -340,6 +332,7 @@ class UIContractionManager:
             return
         
         self.is_contracted = True
+        self._reset_burn_in_offset()
         
         # Store current window position before resizing
         current_pos = self.ui_manager.window.pos()

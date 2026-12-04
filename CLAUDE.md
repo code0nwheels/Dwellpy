@@ -27,6 +27,8 @@ scratch folder (it holds settings, logs and the single-instance lock).
 - Add a test with every bug fix.
 - Settings: every key lives in `DEFAULT_SETTINGS` (`dwellpy/config/constants.py`) with a
   validation rule in `dwellpy/config/settings_schema.py`. A test fails on unknown keys.
+- Colours: toolbar and floating widgets read `theme.current()` (`dwellpy/ui/theme.py`) at
+  draw time, never `Colors` or hex literals; `Colors` is only the settings dialog's dark look.
 - Coordinates: Qt logical pixels everywhere (`utils/coordinate_manager.py`). pynput and
   Win32 use physical pixels - never mix them (see `ScrollWidget._get_win32_cursor_pos`).
 - Windows must stay on a real screen: use `utils/screen_geometry.py`, never the bounding

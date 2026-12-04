@@ -81,6 +81,11 @@ class SettingsEventHandlers:
                 self.dialog.menu_size_slider.setValue(self.dialog.menu_size_slider.value() - 1)
             else:  # plus
                 self.dialog.menu_size_slider.setValue(self.dialog.menu_size_slider.value() + 1)
+        else:
+            # Newer rows register their slider as dialog.<action>_slider
+            slider = getattr(self.dialog, f"{action}_slider", None)
+            if slider is not None:
+                slider.setValue(slider.value() + (-1 if direction == "minus" else 1))
     
     def set_hover_action(self, action, direction):
         """Set the current hover action and start the hover timer."""

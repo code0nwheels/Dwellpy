@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, QPoint, QRect
 from PyQt6.QtGui import QColor, QBrush, QPen, QFont
 import math
 
-from ...config.constants import Colors
+from .. import theme
 
 
 class MenuDrawingManager:
@@ -16,12 +16,13 @@ class MenuDrawingManager:
     def draw_hamburger_icon(self, painter):
         """Draw the hamburger icon."""
         # Draw background circle
-        background_color = QColor(40, 40, 40, 220) if self.menu_widget.is_locked else QColor(30, 30, 30, 200)
+        palette = theme.current()
+        background_color = QColor(*(palette.widget_bg_locked if self.menu_widget.is_locked else palette.widget_bg))
         painter.setBrush(QBrush(background_color))
         
         # Draw border to indicate lock state
         if self.menu_widget.is_locked:
-            painter.setPen(QPen(QColor(0, 120, 215), 2))
+            painter.setPen(QPen(QColor(palette.blue), 2))
         else:
             painter.setPen(Qt.PenStyle.NoPen)
             
@@ -47,7 +48,7 @@ class MenuDrawingManager:
             painter.drawPixmap(icon_rect, self.menu_widget.hamburger_icon)
         else:
             # Fallback to drawing hamburger lines
-            painter.setPen(QPen(QColor(255, 255, 255), 2))
+            painter.setPen(QPen(QColor(*palette.widget_glyph), 2))
             
             center_x = self.menu_widget.width() // 2
             center_y = self.menu_widget.height() // 2
@@ -75,12 +76,13 @@ class MenuDrawingManager:
                               hamburger_size, hamburger_size)
         
         # Draw hamburger background
-        background_color = QColor(40, 40, 40, 220) if self.menu_widget.is_locked else QColor(30, 30, 30, 200)
+        palette = theme.current()
+        background_color = QColor(*(palette.widget_bg_locked if self.menu_widget.is_locked else palette.widget_bg))
         painter.setBrush(QBrush(background_color))
         
         # Draw border to indicate lock state
         if self.menu_widget.is_locked:
-            painter.setPen(QPen(QColor(0, 120, 215), 2))
+            painter.setPen(QPen(QColor(palette.blue), 2))
         else:
             painter.setPen(Qt.PenStyle.NoPen)
             
@@ -99,7 +101,7 @@ class MenuDrawingManager:
             painter.drawPixmap(icon_rect, self.menu_widget.hamburger_icon)
         else:
             # Fallback to drawing hamburger lines
-            painter.setPen(QPen(QColor(255, 255, 255), 1))
+            painter.setPen(QPen(QColor(*palette.widget_glyph), 1))
             line_width = 8
             line_spacing = 3
             
@@ -133,12 +135,13 @@ class MenuDrawingManager:
         # Determine if this item is hovered
         is_hovered = (self.menu_widget.current_hover == item['id'])
         
+        palette = theme.current()
         # Determine the item's state color based on UI manager state
         item_color = self.get_item_state_color(item)
         
         # Draw item background circle with animated alpha
         if is_hovered:
-            hover_color = QColor(70, 70, 70, min(220, base_alpha + 50))
+            hover_color = QColor(*palette.widget_fill_hover[:3], min(palette.widget_fill_hover[3], base_alpha + 50))
             painter.setBrush(QBrush(hover_color))
             painter.setPen(QPen(QColor(item_color), 2))
         else:
@@ -146,14 +149,15 @@ class MenuDrawingManager:
             if self.is_item_active_state(item):
                 # Active state (blue or red) - show colored background
                 bg_color = QColor(item_color)
-                bg_color.setAlpha(min(140, base_alpha))  # Animated alpha
+                # Animated alpha; OLED keeps active items to a faint tint
+                bg_color.setAlpha(min(140 if palette.filled_accents else 40, base_alpha))
                 painter.setBrush(QBrush(bg_color))
                 painter.setPen(QPen(QColor(item_color), 1))
             else:
                 # Inactive state - show dark background
-                inactive_color = QColor(50, 50, 50, base_alpha)
+                inactive_color = QColor(*palette.widget_fill[:3], base_alpha)
                 painter.setBrush(QBrush(inactive_color))
-                painter.setPen(QPen(QColor(80, 80, 80), 1))
+                painter.setPen(QPen(QColor(*palette.widget_edge), 1))
         
         painter.drawEllipse(item_rect)
         
@@ -173,14 +177,14 @@ class MenuDrawingManager:
                 painter.drawPixmap(icon_rect, icon)
             else:
                 # Fallback to text if icon failed to load
-                text_color = QColor(item_color) if is_hovered or self.is_item_active_state(item) else QColor(255, 255, 255)
+                text_color = QColor(item_color) if is_hovered or self.is_item_active_state(item) else QColor(*palette.widget_glyph)
                 text_color.setAlpha(min(255, base_alpha + 55))
                 painter.setPen(QPen(text_color))
                 painter.setFont(QFont("Helvetica Neue", 8, QFont.Weight.Bold))
                 painter.drawText(item_rect, Qt.AlignmentFlag.AlignCenter, item['label'])
         else:
             # Fallback to text if icon not available
-            text_color = QColor(item_color) if is_hovered or self.is_item_active_state(item) else QColor(255, 255, 255)
+            text_color = QColor(item_color) if is_hovered or self.is_item_active_state(item) else QColor(*palette.widget_glyph)
             text_color.setAlpha(min(255, base_alpha + 55))  # Ensure text is visible
             painter.setPen(QPen(text_color))
             painter.setFont(QFont("Helvetica Neue", 8, QFont.Weight.Bold))
@@ -192,31 +196,32 @@ class MenuDrawingManager:
             return item['color']
         
         item_id = item['id']
+        palette = theme.current()
         
         # Handle special buttons
         if item_id == 'OFF':
-            return Colors.RED_ACCENT
+            return palette.red
         elif item_id == 'SETUP':
-            return Colors.TEXT_COLOR
+            return palette.text
         
         # Handle click mode buttons
         if item_id in ['LEFT', 'DOUBLE', 'RIGHT', 'DRAG']:
             if not self.menu_widget.ui_manager.is_active:
-                return "#999999"  # Disabled color when app is off
+                return palette.disabled_text  # Disabled color when app is off
             
             # Check if this is the current mode
             if item_id == self.menu_widget.ui_manager.current_mode:
                 # Current mode - red if temporary, blue if permanent
                 if self.menu_widget.ui_manager.is_temporary_mode:
-                    return Colors.RED_ACCENT  # Temporary mode
+                    return palette.red  # Temporary mode
                 else:
-                    return Colors.BLUE_ACCENT  # Current permanent mode
+                    return palette.blue  # Current permanent mode
             elif item_id == self.menu_widget.ui_manager.default_mode:
                 # Default mode (but not current) - blue
-                return Colors.BLUE_ACCENT
+                return palette.blue
             else:
                 # Other modes - default color
-                return Colors.TEXT_COLOR
+                return palette.text
         
         return item['color']
     

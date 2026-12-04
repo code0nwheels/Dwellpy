@@ -188,3 +188,69 @@ def test_saved_menu_icon_size_is_applied_at_startup(app):
     ui.connect_managers(components["settings_manager"], components["exit_manager"])
 
     assert ui.menu_widget.item_size == 50
+
+
+def test_switching_to_the_oled_theme_restyles_the_toolbar_live(app):
+    ui, components, mouse = app
+    settings = components["settings_manager"]
+    ui.toggle_active()
+
+    settings.set_setting("theme", "oled")
+
+    assert "#000000" in ui.window.styleSheet()
+    for button_id, button in ui.buttons.items():
+        assert "background-color: #000000" in button.styleSheet(), button_id
+
+    settings.set_setting("theme", "dark")
+    assert "#1e1e1e" in ui.window.styleSheet()
+    assert "background-color: #0078d7" in ui.buttons[ui.default_mode].styleSheet()
+
+
+def test_burn_in_dim_fades_the_toolbar_and_entering_restores_it(app):
+    ui, components, mouse = app
+    settings = components["settings_manager"]
+    settings.set_setting("burnin_dim_enabled", True)
+    settings.set_setting("burnin_dim_opacity", 40)
+
+    ui.is_cursor_over_window = False
+    ui.burn_in.pointer_left()
+    ui.burn_in.dim_timer.timeout.emit()
+    assert ui.window.windowOpacity() == pytest.approx(0.4, abs=0.01)
+
+    ui.on_window_enter(None)
+    assert ui.window.windowOpacity() == pytest.approx(1.0)
+    assert not ui.burn_in.is_dimmed
+
+
+def test_burn_in_settings_reach_the_controller(app):
+    ui, components, mouse = app
+    settings = components["settings_manager"]
+
+    settings.set_setting("burnin_orbit_enabled", True)
+    settings.set_setting("burnin_orbit_secs", 20)
+
+    assert ui.burn_in.orbit_timer.isActive()
+    assert ui.burn_in.orbit_timer.interval() == 20000
+
+
+def test_oled_toolbar_style_does_not_leak_into_the_exit_dialog(app, qtbot):
+    """The exit dialog is a child of the toolbar; the OLED background must not
+    cascade into it (it once painted the dialog's label black)."""
+    from PyQt6.QtWidgets import QLabel
+
+    from dwellpy.ui.dialogs.exit_dialog import ExitDialog
+
+    ui, components, mouse = app
+    components["settings_manager"].set_setting("theme", "oled")
+
+    dialog = ExitDialog(ui.window)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    image = dialog.grab().toImage()
+
+    # Sample the middle of the message label and the dialog's own background
+    label = dialog.findChild(QLabel)
+    centre = label.geometry().center()
+    label_bg = image.pixelColor(label.geometry().left() + 2, centre.y())
+    dialog_bg = image.pixelColor(5, dialog.height() - 5)
+    assert label_bg.name() == dialog_bg.name() != "#000000"

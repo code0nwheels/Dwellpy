@@ -1,7 +1,7 @@
 """Floating menu widget for Dwellpy."""
 
 from PyQt6.QtCore import Qt, QPoint, QTimer, pyqtSignal, QRect
-from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtGui import QPainter
 from pynput.mouse import Controller as MouseController
 from .components.floating_widget import FloatingWidgetBase
 from .components.menu_drawing import MenuDrawingManager
@@ -11,7 +11,8 @@ import sys
 import time
 
 from ..config.constants import Colors, WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING
-from ..utils.helpers import get_asset_path
+from ..utils.helpers import load_icon_pixmap
+from . import theme
 
 logger = logging.getLogger(__name__)
 
@@ -139,26 +140,24 @@ class MenuWidget(FloatingWidgetBase):
         self.hide()
     
     def _load_hamburger_icon(self):
-        """Load the hamburger icon from assets."""
-        try:
-            icon_path = get_asset_path("hamburger.png")
-            self.hamburger_icon = QPixmap(icon_path)
-            if self.hamburger_icon.isNull():
-                self.hamburger_icon = None
-        except Exception:
-            self.hamburger_icon = None
-    
+        """Load the hamburger icon from assets, at the theme's icon brightness."""
+        pixmap = load_icon_pixmap("hamburger.png", theme.current().icon_opacity)
+        self.hamburger_icon = None if pixmap.isNull() else pixmap
+
     def _load_menu_item_icons(self):
-        """Load icons for menu items."""
+        """Load icons for menu items, at the theme's icon brightness."""
+        opacity = theme.current().icon_opacity
         self.menu_item_icons = {}
         for item in self.menu_items:
-            try:
-                icon_path = get_asset_path(item['icon'])
-                icon = QPixmap(icon_path)
-                if not icon.isNull():
-                    self.menu_item_icons[item['id']] = icon
-            except Exception:
-                pass  # Icon will not be available for this item
+            pixmap = load_icon_pixmap(item['icon'], opacity)
+            if not pixmap.isNull():
+                self.menu_item_icons[item['id']] = pixmap
+
+    def reload_icons(self):
+        """Reload icons after a theme change and repaint."""
+        self._load_hamburger_icon()
+        self._load_menu_item_icons()
+        self.update()
         
     def paintEvent(self, event):
         """Custom paint event to draw the menu."""

@@ -237,3 +237,35 @@ def get_asset_path(asset_name):
         base_path = os.path.dirname(os.path.dirname(__file__))
     
     return os.path.join(base_path, 'assets', 'icons', asset_name)
+
+
+_icon_cache = {}
+
+
+def load_icon_pixmap(asset_name, opacity=1.0):
+    """
+    Load an icon as a QPixmap, drawn at ``opacity`` (cached).
+
+    The OLED theme draws the white PNG icons dimmed so they don't stay at full
+    brightness on one spot of the screen all day.
+    """
+    from PyQt6.QtGui import QPainter, QPixmap
+    from PyQt6.QtCore import Qt
+
+    key = (asset_name, round(opacity, 3))
+    cached = _icon_cache.get(key)
+    if cached is not None:
+        return cached
+
+    source = QPixmap(get_asset_path(asset_name))
+    if source.isNull() or opacity >= 1.0:
+        pixmap = source
+    else:
+        pixmap = QPixmap(source.size())
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setOpacity(max(0.0, opacity))
+        painter.drawPixmap(0, 0, source)
+        painter.end()
+    _icon_cache[key] = pixmap
+    return pixmap

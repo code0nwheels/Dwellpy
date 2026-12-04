@@ -3,7 +3,6 @@
 from .constants import (
     APP_NAME,
     Colors,
-    BUTTON_STYLES,
     DEFAULT_SETTINGS,
     CLICK_MODES,
     BUTTON_IDS
@@ -12,7 +11,6 @@ from .constants import (
 __all__ = [
     'APP_NAME',
     'Colors', 
-    'BUTTON_STYLES',
     'DEFAULT_SETTINGS',
     'CLICK_MODES',
     'BUTTON_IDS'

@@ -58,7 +58,8 @@ python -m dwellpy
 - **Multiple click types**: Left, right, double-click, and drag operations
 - **Floating widgets**: Menu and scroll widgets that appear when you dwell (pause cursor)
 - **Visual feedback**: Customizable click animations with distinctive colors for each action type
-- **Organized settings**: Tabbed interface with logical grouping (Behavior, Visual, Widgets)
+- **Organized settings**: Tabbed interface with logical grouping (Behavior, Visual, Widgets, OLED)
+- **OLED burn-in protection**: True-black theme, pixel orbit, dimming when the pointer is elsewhere, and slow colour drift
 - **Dwell-friendly controls**: Large buttons with hover functionality for easy adjustment
 - **Auto-collapse UI**: Minimize screen clutter with intelligent toolbar behavior
 - **Configurable**: Adjust sensitivity for different motor abilities and use cases

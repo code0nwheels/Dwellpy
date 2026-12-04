@@ -15,6 +15,11 @@ from .constants import (
     MENU_ITEM_SIZE_MIN, MENU_ITEM_SIZE_MAX,
     WIDGET_APPEARANCE_DELAY_MIN, WIDGET_APPEARANCE_DELAY_MAX,
     WIDGET_UNLOCK_THRESHOLD_MIN, WIDGET_UNLOCK_THRESHOLD_MAX,
+    THEMES,
+    BURNIN_ORBIT_PX_MIN, BURNIN_ORBIT_PX_MAX,
+    BURNIN_ORBIT_SECS_MIN, BURNIN_ORBIT_SECS_MAX,
+    BURNIN_DIM_AFTER_MIN, BURNIN_DIM_AFTER_MAX,
+    BURNIN_DIM_OPACITY_MIN, BURNIN_DIM_OPACITY_MAX,
 )
 
 # key -> (kind, minimum, maximum). Out-of-range numbers are clamped.
@@ -38,10 +43,15 @@ NUMERIC_RULES: Dict[str, Tuple[type, float, float]] = {
     'polling_normal_interval': (int, 20, 500),
     'polling_idle_interval': (int, 100, 5000),
     'polling_idle_threshold': (int, 1, 1000),
+    'burnin_orbit_px': (int, BURNIN_ORBIT_PX_MIN, BURNIN_ORBIT_PX_MAX),
+    'burnin_orbit_secs': (int, BURNIN_ORBIT_SECS_MIN, BURNIN_ORBIT_SECS_MAX),
+    'burnin_dim_after_secs': (int, BURNIN_DIM_AFTER_MIN, BURNIN_DIM_AFTER_MAX),
+    'burnin_dim_opacity': (int, BURNIN_DIM_OPACITY_MIN, BURNIN_DIM_OPACITY_MAX),
 }
 
 CHOICE_RULES: Dict[str, List[str]] = {
     'expansion_direction': list(EXPANSION_DIRECTIONS),
+    'theme': list(THEMES),
 }
 
 # Values written by older versions that map onto a current choice
