@@ -18,7 +18,7 @@ from ..config.constants import (
 from ..config.settings_schema import sanitize_settings
 from .autostart import apply_auto_start
 from ..utils.helpers import (
-    get_settings_file_path, get_legacy_settings_file_path, get_screen_center, clamp_value
+    get_settings_file_path, get_fallback_settings_file_path, get_screen_center, clamp_value
 )
 
 # How long to wait after the last change before writing settings to disk.
@@ -50,19 +50,19 @@ class SettingsManager:
     """
     
     def __init__(self, dwell_detector, settings_file: Optional[str] = None,
-                 legacy_settings_file: Optional[str] = None):
+                 fallback_settings_file: Optional[str] = None):
         """
         Initialize the settings manager.
         
         Args:
             dwell_detector: The DwellDetector instance to configure
             settings_file: Override for the settings file location (used by tests)
-            legacy_settings_file: Override for the pre-migration location (used by tests)
+            fallback_settings_file: Override for the per-user fallback location (used by tests)
         """
         self.logger = logging.getLogger(__name__)
         self.dwell_detector = dwell_detector
         self._settings_file = settings_file
-        self._legacy_settings_file = legacy_settings_file
+        self._fallback_settings_file = fallback_settings_file
         self._save_timer = None
         self.settings_dialog: Optional[SettingsDialog] = None
         
@@ -182,23 +182,39 @@ class SettingsManager:
         """Get the path to the settings file."""
         return self._settings_file or get_settings_file_path(SETTINGS_FILENAME)
 
-    def get_legacy_settings_file_path(self) -> str:
-        """Get the path older versions used (next to the application)."""
-        return self._legacy_settings_file or get_legacy_settings_file_path(SETTINGS_FILENAME)
+    def get_fallback_settings_file_path(self) -> str:
+        """Get the per-user path, used when the application directory is read-only."""
+        return self._fallback_settings_file or get_fallback_settings_file_path(SETTINGS_FILENAME)
+
+    def _newer_fallback_file(self, settings_file: str) -> Optional[str]:
+        """The per-user settings file, if it should be loaded instead of settings_file.
+
+        That is the case when it is the only one, or the more recently saved
+        one: a version that kept settings per user, or a save that could not
+        be written next to the application.
+        """
+        fallback_file = self.get_fallback_settings_file_path()
+        if os.path.abspath(fallback_file) == os.path.abspath(settings_file):
+            return None
+        try:
+            if not os.path.exists(fallback_file):
+                return None
+            if not os.path.exists(settings_file):
+                return fallback_file
+            if os.path.getmtime(fallback_file) > os.path.getmtime(settings_file):
+                return fallback_file
+        except OSError as e:
+            self.logger.warning(f"Could not compare settings files: {e}")
+        return None
     
     def load_settings(self) -> None:
         """Load settings from JSON file, validating every value."""
         settings_file = self.get_settings_file_path()
-        source = settings_file
-        migrating = False
-
-        if not os.path.exists(settings_file):
-            legacy_file = self.get_legacy_settings_file_path()
-            if os.path.exists(legacy_file) and os.path.abspath(legacy_file) != os.path.abspath(settings_file):
-                source = legacy_file
-                migrating = True
-            else:
-                source = None
+        source = settings_file if os.path.exists(settings_file) else None
+        fallback_file = self._newer_fallback_file(settings_file)
+        migrating = fallback_file is not None
+        if migrating:
+            source = fallback_file
 
         if source is None:
             # Set default position near screen center for new installations
@@ -227,7 +243,7 @@ class SettingsManager:
         self.logger.info(f"Loaded settings ({len(problems)} adjustment(s))")
 
         if migrating:
-            self.logger.info(f"Migrating settings from {source} to {settings_file}")
+            self.logger.info(f"Copying settings from {source} to {settings_file}")
             self.save_settings()
 
     def _backup_corrupt_file(self, path: str) -> None:
@@ -244,30 +260,46 @@ class SettingsManager:
             self._save_timer.stop()
 
         settings_file = self.get_settings_file_path()
-        temp_file = settings_file + ".tmp"
-        
         try:
-            # Ensure directory exists
+            self._write_settings_file(settings_file)
+            self.logger.debug(f"Settings saved to: {settings_file}")
+            return
+        except Exception as e:
+            first_error = e
+
+        # The application directory may be read-only (e.g. Program Files
+        # without administrator rights): keep the settings per user instead.
+        fallback_file = self.get_fallback_settings_file_path()
+        if os.path.abspath(fallback_file) == os.path.abspath(settings_file):
+            self.logger.error(f"Error saving settings: {first_error}")
+            return
+        try:
+            self._write_settings_file(fallback_file)
+            self.logger.warning(f"Could not save settings to {settings_file} ({first_error}); "
+                                f"saved to {fallback_file} instead")
+        except Exception as e:
+            self.logger.error(f"Error saving settings to {settings_file} ({first_error}) "
+                              f"and to {fallback_file} ({e})")
+
+    def _write_settings_file(self, settings_file: str) -> None:
+        """Write the settings to a temporary file and swap it in, so a crash
+        mid-write can never leave a truncated settings file behind."""
+        temp_file = settings_file + ".tmp"
+        try:
             os.makedirs(os.path.dirname(settings_file), exist_ok=True)
-            
-            # Write to a temporary file and swap it in, so a crash mid-write
-            # can never leave a truncated settings file behind.
             with open(temp_file, 'w', encoding='utf-8') as f:
                 json.dump(self.settings, f, indent=2)
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(temp_file, settings_file)
-            
-            self.logger.debug(f"Settings saved to: {settings_file}")
-                
-        except Exception as e:
-            self.logger.error(f"Error saving settings: {e}", exc_info=True)
+        except Exception:
             try:
                 if os.path.exists(temp_file):
                     os.remove(temp_file)
             except OSError:
                 pass
-    
+            raise
+
     def open_setup(self, button_manager, parent_window=None) -> None:
         """
         Open the settings dialog.

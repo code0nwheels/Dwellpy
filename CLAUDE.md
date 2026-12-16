@@ -18,7 +18,7 @@ python utils/build_executable.py   # PyInstaller build for the current OS
 
 Tests run Qt offscreen with a fake mouse: no display needed, nothing is really clicked.
 To run the real app without touching your own settings, set `DWELLPY_DATA_DIR` to a
-scratch folder (it holds settings, logs and the single-instance lock).
+scratch folder (it holds settings and logs; settings otherwise live next to the application).
 
 ## Conventions
 
@@ -38,7 +38,7 @@ scratch folder (it holds settings, logs and the single-instance lock).
 
 ## Layout
 
-- `dwellpy/main.py` - startup, single-instance lock, crash handler
+- `dwellpy/main.py` - startup, crash handler
 - `dwellpy/core/` - dwell detection, cursor polling, clicks
 - `dwellpy/managers/` - settings, auto-start, window position, exit, lifecycle wiring
 - `dwellpy/ui/` - toolbar (`ui_manager.py`), floating widgets, dialogs

@@ -32,9 +32,11 @@ def app(qapp, tmp_path, monkeypatch):
     import logging
 
     monkeypatch.setenv("DWELLPY_DATA_DIR", str(tmp_path / "data"))
-    # Keep the developer's real settings out of the test
-    monkeypatch.setattr("dwellpy.managers.settings_manager.get_legacy_settings_file_path",
-                        lambda filename="x": str(tmp_path / "legacy" / filename))
+    # DWELLPY_DATA_DIR relocates both settings locations, keeping the
+    # developer's real settings out of the test
+
+    # Scrolling posts straight to the window under the real cursor on Windows
+    monkeypatch.setattr("dwellpy.ui.scroll_widget.ScrollWidget._perform_scroll", lambda self: None)
 
     initializer = ComponentInitializer(logging.getLogger("test"))
     components = initializer.initialize_managers()

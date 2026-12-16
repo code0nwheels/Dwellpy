@@ -3,20 +3,7 @@
 import logging
 import sys
 
-from dwellpy.main import acquire_single_instance_lock, install_exception_hook
-
-
-def test_second_instance_cannot_take_the_lock(tmp_path):
-    lock_path = str(tmp_path / "dwellpy.lock")
-
-    first = acquire_single_instance_lock(lock_path)
-    second = acquire_single_instance_lock(lock_path)
-
-    assert first is not None
-    assert second is None
-
-    first.unlock()
-    assert acquire_single_instance_lock(lock_path) is not None
+from dwellpy.main import install_exception_hook
 
 
 class FakeUI:
