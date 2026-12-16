@@ -47,6 +47,10 @@ MENU_WIDGET_OFFSET = 100  # Distance from cursor
 MENU_WIDGET_ANGLE = -45  # Bottom-right position
 MENU_OPACITY_BASE = 80  # Base opacity percentage
 MENU_OPACITY_HOVER = 95
+# The cursor must stay on the menu's OFF item at least this long (seconds), even
+# with a shorter dwell time: the menu opens around a moving cursor, and switching
+# off by accident leaves the user without clicks.
+MENU_OFF_MIN_DWELL = 1.0
 
 # Widget Appearance Constants
 WIDGET_APPEARANCE_DELAY_MIN = 0.1      # Minimum widget appearance delay (seconds)

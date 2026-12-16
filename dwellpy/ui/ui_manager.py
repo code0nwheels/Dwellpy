@@ -2,7 +2,7 @@
 
 from PyQt6.QtWidgets import (QMainWindow, QWidget, QPushButton, 
                            QHBoxLayout)
-from PyQt6.QtCore import Qt, QSize, QTimer
+from PyQt6.QtCore import Qt, QPoint, QSize, QTimer
 from PyQt6.QtGui import QIcon
 from .scroll_widget import ScrollWidget
 from .menu_widget import MenuWidget
@@ -10,6 +10,7 @@ from .components.cursor_movement_detector import CursorMovementDetector
 from .components.ui_contraction import UIContractionManager
 from .components.widget_coordination import WidgetCoordinationMixin
 from .burn_in import BurnInController
+import logging
 import time
 import os
 
@@ -17,8 +18,11 @@ from ..config.constants import (
     BUTTON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, BORDER_RADIUS,
     CONTRACT_DELAY, EXPAND_DELAY, WIDGET_UNLOCK_THRESHOLD_DEFAULT, ICON_MAPPING, MENU_ITEM_SIZE_DEFAULT
 )
+from ..utils.coordinate_manager import get_cursor_position_tuple
 from ..utils.helpers import get_asset_path, load_icon_pixmap
 from . import theme
+
+logger = logging.getLogger(__name__)
 
 
 class DwellClickerUI(WidgetCoordinationMixin):
@@ -45,6 +49,10 @@ class DwellClickerUI(WidgetCoordinationMixin):
         self.last_selection_time = 0     # For timing double selection
         
         self.drag_state = None  # Can be None, "down", or "up"
+
+        # Toolbar button that expanding put under the cursor; dwells on it are
+        # ignored until the cursor leaves it (see guard_button_under_cursor)
+        self._guarded_button = None
         
         # Store button references
         self.buttons = {}
@@ -556,7 +564,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
         """Handle physical clicks on buttons."""
         # For ON/OFF button, always allow regardless of active state
         if button_id == "ON_OFF":
-            self.toggle_active()
+            self.toggle_active("toolbar click")
             return
             
         # Don't allow other buttons if clicker is off
@@ -631,9 +639,49 @@ class DwellClickerUI(WidgetCoordinationMixin):
                 key = "inactive_gray"
             self._apply_style("MENU", key)
 
-    def toggle_active(self):
-        """Modified toggle_active to also control scroll and menu widgets."""
+    def _toolbar_button_at(self, position):
+        """ID of the visible toolbar button at a global (x, y) position, or None."""
+        point = QPoint(int(position[0]), int(position[1]))
+        for button_id, button in self.buttons.items():
+            if button.isVisible() and button.rect().contains(button.mapFromGlobal(point)):
+                return button_id
+        return None
+
+    def guard_button_under_cursor(self):
+        """
+        Ignore dwells on the button the expanding toolbar put under the cursor.
+
+        ON/OFF appears exactly where the contracted button was, so resting
+        there to open the toolbar would also switch the clicker off. Physical
+        clicks still work, and so does switching on, when every other button
+        is inert anyway.
+        """
+        self._guarded_button = None
+        try:
+            position = get_cursor_position_tuple()
+        except Exception:
+            logger.exception("Could not read the cursor position after expanding")
+            return
+        # Show and place the rebuilt contents now: Qt would otherwise do it on
+        # the next pass of the event loop, and no button would be found here
+        self.window.centralWidget().show()
+        self.window.layout().activate()
+        self.window.centralWidget().layout().activate()
+        self._guarded_button = self._toolbar_button_at(position)
+
+    def _update_expansion_guard(self, cursor_pos):
+        """Lift the guard once the cursor has left the guarded button."""
+        if (self._guarded_button is not None
+                and self._toolbar_button_at(cursor_pos) != self._guarded_button):
+            self._guarded_button = None
+
+    def toggle_active(self, source="unknown"):
+        """Switch the clicker on or off, and the scroll and menu widgets with it.
+
+        source says what asked for it, for the log.
+        """
         self.is_active = not self.is_active
+        logger.info("Clicker switched %s by %s", "on" if self.is_active else "off", source)
         
         # Clear button hover state when turning off to prevent stuck hover states
         if not self.is_active:
@@ -739,6 +787,11 @@ class DwellClickerUI(WidgetCoordinationMixin):
         if self.scroll_widget.is_scrolling:
             self.scroll_widget.stop_scrolling()
 
+        # Not a click either: one would press the button physically
+        if (self.is_active and self._guarded_button is not None
+                and self._toolbar_button_at(center) == self._guarded_button):
+            return
+
         # Get current hover button from button manager
         current_hover = self.button_manager.get_current_hover()
         
@@ -748,7 +801,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
             
             # Always allow ON/OFF button to be toggled regardless of active state
             if button_id == "ON_OFF":
-                self.toggle_active()
+                self.toggle_active("toolbar dwell")
                 return
             
             # Handle contracted button - always allow expansion
@@ -883,7 +936,7 @@ class DwellClickerUI(WidgetCoordinationMixin):
                 self.menu_dwell_start_time = None
                 self.menu_dwell_triggered = False
                 # Now toggle the application off
-                self.toggle_active()
+                self.toggle_active("menu widget")
                 # Force a refresh of mouse hover state for main UI
                 self._refresh_button_hover_states()
         elif item_id == 'SETUP':

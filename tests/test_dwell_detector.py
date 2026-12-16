@@ -121,3 +121,62 @@ def test_reset_clears_state():
     assert detector.last_position is None
     assert not detector.waiting_for_exit
     assert detector.check_dwell() == (False, None)
+
+
+
+def _fire_times(detector, clock, samples, tick=0.1):
+    """Feed samples one tick apart; return the times dwells fired, from the start."""
+    start = clock.now
+    fired_at = []
+    for position in samples:
+        detector.add_position(position)
+        fired, _ = detector.check_dwell()
+        if fired:
+            fired_at.append(clock.now - start)
+        clock.advance(tick)
+    return fired_at
+
+
+# Dwell times and gaps below sit between ticks (0.25, 0.65 ...) so float
+# rounding of the fake clock cannot move a firing to a neighbouring tick.
+
+def test_leaving_and_returning_cannot_double_click():
+    # Regression: with a short dwell, a cursor that jumped out of the radius
+    # and settled back fired a second click ~0.4 s after the first. Windows
+    # read the pair as a double-click and maximized the window under a
+    # title-bar click. Two dwells must stay further apart than the
+    # double-click time.
+    clock = FakeClock()
+    detector = DwellDetector(radius=13, dwell_time=0.25, clock=clock, min_gap=0.65)
+
+    samples = [(500, 20)] * 4            # rest: fires at 0.3 s
+    samples += [(514, 20), (507, 20)]    # twitch out of the radius and back
+    samples += [(500, 20)] * 12          # rest on the same spot again
+
+    fired_at = _fire_times(detector, clock, samples)
+
+    assert fired_at == [pytest.approx(0.3), pytest.approx(1.0)]
+
+
+def test_without_a_gap_the_same_movement_fires_early():
+    # Documents what the gap protects against
+    clock = FakeClock()
+    detector = DwellDetector(radius=13, dwell_time=0.25, clock=clock, min_gap=0)
+
+    samples = [(500, 20)] * 4 + [(514, 20), (507, 20)] + [(500, 20)] * 12
+
+    fired_at = _fire_times(detector, clock, samples)
+
+    assert fired_at == [pytest.approx(0.3), pytest.approx(0.7)]
+
+
+def test_gap_does_not_delay_a_dwell_that_is_already_late_enough():
+    clock = FakeClock()
+    detector = DwellDetector(radius=5, dwell_time=0.25, clock=clock, min_gap=0.65)
+
+    # rest, travel for 0.5 s, rest again from 0.9 s
+    samples = [(0, 0)] * 4 + [(100 * i, 0) for i in range(1, 6)] + [(600, 0)] * 10
+
+    fired_at = _fire_times(detector, clock, samples)
+
+    assert fired_at == [pytest.approx(0.3), pytest.approx(1.2)]

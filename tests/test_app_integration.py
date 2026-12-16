@@ -256,3 +256,145 @@ def test_oled_toolbar_style_does_not_leak_into_the_exit_dialog(app, qtbot):
     label_bg = image.pixelColor(label.geometry().left() + 2, centre.y())
     dialog_bg = image.pixelColor(5, dialog.height() - 5)
     assert label_bg.name() == dialog_bg.name() != "#000000"
+
+
+def _drive_cursor(app, monkeypatch):
+    """Run the real polling tick with a scripted cursor and clock."""
+    import time
+
+    from PyQt6.QtCore import QPoint
+
+    from dwellpy.ui import ui_manager
+    from dwellpy.ui.components import floating_widget, widget_coordination
+
+    ui, components, mouse = app
+    manager, detector = components["input_manager"], components["detector"]
+    now, cursor = [1000.0], [0, 0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    detector._clock = manager._clock = lambda: now[0]
+    for module in (floating_widget, widget_coordination):
+        monkeypatch.setattr(module, "get_cursor_position", lambda: QPoint(*cursor))
+    monkeypatch.setattr(ui_manager, "get_cursor_position_tuple", lambda: tuple(cursor))
+    manager._position_source = lambda: tuple(cursor)
+    detector.move_limit, detector.dwell_time = 13, 0.3
+
+    def tick(position, count=1):
+        cursor[:] = position
+        for _ in range(count):
+            manager._tick()
+            while ui.menu_widget.animation_timer.isActive():
+                ui.menu_widget._animate_expansion()
+            now[0] += 0.1
+
+    return tick
+
+
+def _open_menu(ui, tick):
+    tick((600, 400), 10)                   # rest: the hamburger appears below
+    tick((600, 425), 3)                    # move onto it: the menu opens
+    assert ui.menu_widget.is_expanded
+
+
+def test_sweeping_across_the_menu_does_not_switch_off(app, monkeypatch):
+    """Regression: the dwell was already running when the cursor reached OFF."""
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.toggle_active()
+    _open_menu(ui, tick)
+
+    hovered = set()
+    for step in range(1, 12):              # slow enough to count as resting
+        tick((600 - 10 * step, 425 - 6 * step))
+        hovered.add(ui.menu_hover)
+
+    assert "OFF" in hovered
+    assert ui.is_active
+
+
+def test_resting_on_menu_off_switches_off_after_the_longer_dwell(app, monkeypatch):
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.toggle_active()
+    _open_menu(ui, tick)
+
+    tick((548, 395), 8)
+    assert ui.menu_hover == "OFF"
+    assert ui.is_active                    # 0.3s dwell time is not enough
+
+    tick((548, 395), 5)
+    assert not ui.is_active
+
+
+def test_leaving_menu_off_drops_its_longer_hold(app, monkeypatch):
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.toggle_active()
+    _open_menu(ui, tick)
+    tick((548, 395))
+    assert ui.menu_hover == "OFF"
+
+    tick((575, 425))                       # the empty part of the menu
+    assert ui.menu_hover == "expanded"
+
+    assert components["detector"]._hold_until <= components["input_manager"]._clock()
+
+
+def test_other_menu_items_keep_the_normal_dwell_time(app, monkeypatch):
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.toggle_active()
+    _open_menu(ui, tick)
+
+    tick((652, 455), 5)
+
+    assert ui.current_mode == "RIGHT"
+
+
+def test_resting_on_the_contracted_toolbar_does_not_switch_off(app, monkeypatch):
+    """Regression: expanding puts ON/OFF under the cursor, and the same rest
+    that opened the toolbar then switched the clicker off."""
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.window.move(100, 0)
+    ui.window.show()
+    ui.toggle_active()
+    ui.contraction_manager.contract_ui(force_contract=True)
+    on_off = (121, 21)
+
+    tick(on_off)
+    ui.contraction_manager.expand_ui()     # what the expand timer does
+    assert ui._toolbar_button_at(on_off) == "ON_OFF"
+    ui.button_manager.set_hover("ON_OFF")  # Qt's enter event
+    tick(on_off, 10)
+    assert ui.is_active
+    assert mouse.events == []              # nor clicked through to the button
+
+    # Leaving the button and coming back is deliberate
+    tick((121, 300), 2)
+    tick(on_off, 10)
+    assert not ui.is_active
+
+
+def test_resting_on_the_contracted_toolbar_can_still_switch_on(app, monkeypatch):
+    ui, components, mouse = app
+    tick = _drive_cursor(app, monkeypatch)
+    ui.window.move(100, 0)
+    ui.window.show()
+    ui.contraction_manager.contract_ui(force_contract=True)
+
+    tick((121, 21))
+    ui.contraction_manager.expand_ui()
+    ui.button_manager.set_hover("ON_OFF")
+    tick((121, 21), 5)
+
+    assert ui.is_active
+
+
+def test_switching_off_is_logged_with_its_cause(app, caplog):
+    ui, components, mouse = app
+    ui.toggle_active()
+
+    with caplog.at_level("INFO"):
+        ui.handle_menu_item_selection("OFF")
+
+    assert "Clicker switched off by menu widget" in caplog.text
