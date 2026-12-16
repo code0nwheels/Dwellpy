@@ -43,8 +43,8 @@ Responsible for application startup and component initialization.
 - Platform integration at startup (Linux desktop entry)
 - Signal handling so Ctrl+C / termination quit cleanly
 
-Startup itself lives in `dwellpy/main.py`: logging, DPI awareness, the single-instance
-lock, and a crash handler that logs unexpected errors and releases a held drag instead
+Startup itself lives in `dwellpy/main.py`: logging, DPI awareness,
+and a crash handler that logs unexpected errors and releases a held drag instead
 of letting the process die. Components are built and wired in `managers/lifecycle/`.
 
 ### Core (`dwellpy/core/`)
@@ -97,8 +97,8 @@ dwellpy/ui/dialogs/
 ```
 
 Settings apply immediately and are written to disk shortly afterwards. They are stored
-in the per-user data directory (`%APPDATA%\Dwellpy` on Windows,
-`~/Library/Application Support/Dwellpy` on macOS, `~/.local/share/Dwellpy` on Linux),
+in `dwell_settings.json` next to the application, so each installed copy has its own
+(the per-user data directory is used only if that folder cannot be written to),
 validated value by value on load (`config/settings_schema.py`), and saved atomically.
 
 ### Managers (`dwellpy/managers/`)

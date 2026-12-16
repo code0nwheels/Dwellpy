@@ -4,6 +4,8 @@
 import logging
 from typing import Any
 
+from PyQt6.QtGui import QGuiApplication
+
 from ...core.dwell_algorithm import DwellDetector
 from ...core.input_manager import InputManager
 from ...core.click_manager import ClickManager
@@ -14,6 +16,9 @@ from ...managers.exit_manager import ExitManager
 from ...ui.ui_manager import DwellClickerUI
 from ...ui.click_feedback import ClickFeedbackManager
 from ...config.constants import DEFAULT_MOVE_LIMIT, DEFAULT_DWELL_TIME
+
+# Added to the system double-click time when spacing dwell clicks apart
+DOUBLE_CLICK_MARGIN = 0.1
 
 
 class ComponentInitializer:
@@ -34,6 +39,7 @@ class ComponentInitializer:
             radius=DEFAULT_MOVE_LIMIT, 
             dwell_time=DEFAULT_DWELL_TIME
         )
+        detector.min_gap = self._system_min_dwell_gap(detector.min_gap)
         input_manager = InputManager()
         click_manager = ClickManager()
         
@@ -66,6 +72,21 @@ class ComponentInitializer:
         self.logger.info("Core managers initialized successfully")
         return self.components
     
+    def _system_min_dwell_gap(self, fallback: float) -> float:
+        """Shortest allowed time between dwell clicks: just over the system
+        double-click time, so two dwell clicks are never read as a double-click."""
+        try:
+            interval_ms = QGuiApplication.styleHints().mouseDoubleClickInterval()
+        except Exception:
+            self.logger.exception("Could not read the system double-click time")
+            return fallback
+        if interval_ms <= 0:
+            return fallback
+        gap = interval_ms / 1000.0 + DOUBLE_CLICK_MARGIN
+        self.logger.info(f"Minimum gap between dwell clicks: {gap:.2f}s "
+                         f"(system double-click time {interval_ms}ms)")
+        return gap
+
     def initialize_ui(self, components: dict[str, Any]) -> DwellClickerUI:
         """Initialize UI components."""
         self.logger.info("Initializing UI components...")

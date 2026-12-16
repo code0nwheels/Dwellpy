@@ -1,6 +1,7 @@
 """Tests for settings validation, persistence and migration."""
 
 import json
+import os
 
 import pytest
 
@@ -12,12 +13,13 @@ from dwellpy.managers.settings_manager import SettingsManager, normalize_expansi
 
 @pytest.fixture
 def paths(tmp_path):
-    return str(tmp_path / "user" / "dwell_settings.json"), str(tmp_path / "app" / "dwell_settings.json")
+    """(settings file next to the application, per-user fallback file)"""
+    return str(tmp_path / "app" / "dwell_settings.json"), str(tmp_path / "user" / "dwell_settings.json")
 
 
 def make_manager(paths):
-    settings_file, legacy_file = paths
-    return SettingsManager(DwellDetector(), settings_file=settings_file, legacy_settings_file=legacy_file)
+    settings_file, fallback_file = paths
+    return SettingsManager(DwellDetector(), settings_file=settings_file, fallback_settings_file=fallback_file)
 
 
 def write(path, data):
@@ -125,9 +127,43 @@ def test_corrupt_file_is_kept_aside_not_overwritten(paths):
         assert "0.4" in f.read()
 
 
-def test_settings_migrate_from_application_directory(paths):
-    settings_file, legacy_file = paths
-    write(legacy_file, {"dwell_time": 0.3, "move_limit": 13})
+def set_mtime(path, when):
+    os.utime(path, (when, when))
+
+
+def test_settings_live_next_to_the_application(paths):
+    settings_file, fallback_file = paths
+
+    manager = make_manager(paths)
+    manager.set_setting("dwell_time", 0.4)
+    manager.save_settings()
+
+    assert os.path.exists(settings_file)
+    assert not os.path.exists(fallback_file)
+
+
+def test_two_copies_keep_separate_settings(tmp_path):
+    # A test build next to the copy in daily use must not share its settings
+    user_file = str(tmp_path / "user" / "dwell_settings.json")
+    first = SettingsManager(DwellDetector(), settings_file=str(tmp_path / "a" / "dwell_settings.json"),
+                            fallback_settings_file=user_file)
+    second = SettingsManager(DwellDetector(), settings_file=str(tmp_path / "b" / "dwell_settings.json"),
+                             fallback_settings_file=user_file)
+
+    first.set_setting("move_limit", 13)
+    first.save_settings()
+    second.set_setting("move_limit", 7)
+    second.save_settings()
+    first.save_settings()
+
+    reloaded = SettingsManager(DwellDetector(), settings_file=str(tmp_path / "b" / "dwell_settings.json"),
+                               fallback_settings_file=user_file)
+    assert reloaded.get_setting("move_limit") == 7
+
+
+def test_per_user_settings_are_picked_up_when_none_next_to_the_application(paths):
+    settings_file, fallback_file = paths
+    write(fallback_file, {"dwell_time": 0.3, "move_limit": 13})
 
     manager = make_manager(paths)
 
@@ -136,12 +172,46 @@ def test_settings_migrate_from_application_directory(paths):
         assert json.load(f)["move_limit"] == 13
 
 
-def test_new_location_wins_over_legacy(paths):
-    settings_file, legacy_file = paths
-    write(legacy_file, {"dwell_time": 0.3})
+def test_newer_per_user_settings_replace_a_stale_file_next_to_the_application(paths):
+    # Settings last saved by a version that kept them per user are newer
+    # than the file an older version left next to the application
+    settings_file, fallback_file = paths
+    write(settings_file, {"move_limit": 14})
+    write(fallback_file, {"move_limit": 13})
+    set_mtime(settings_file, 1_000_000)
+    set_mtime(fallback_file, 2_000_000)
+
+    assert make_manager(paths).get_setting("move_limit") == 13
+    with open(settings_file, encoding="utf-8") as f:
+        assert json.load(f)["move_limit"] == 13
+
+
+def test_application_settings_win_when_they_are_newer(paths):
+    settings_file, fallback_file = paths
     write(settings_file, {"dwell_time": 1.5})
+    write(fallback_file, {"dwell_time": 0.3})
+    set_mtime(settings_file, 2_000_000)
+    set_mtime(fallback_file, 1_000_000)
 
     assert make_manager(paths).get_setting("dwell_time") == 1.5
+
+
+def test_save_falls_back_to_the_per_user_file_when_the_application_dir_is_read_only(paths, monkeypatch):
+    settings_file, fallback_file = paths
+    manager = make_manager(paths)
+    real_write = manager._write_settings_file
+
+    def write_unless_app_dir(path):
+        if path == settings_file:
+            raise PermissionError("read-only")
+        real_write(path)
+
+    monkeypatch.setattr(manager, "_write_settings_file", write_unless_app_dir)
+    manager.set_setting("move_limit", 9)
+    manager.save_settings()
+
+    assert not os.path.exists(settings_file)
+    assert make_manager(paths).get_setting("move_limit") == 9
 
 
 def test_save_is_atomic_and_leaves_no_temp_file(paths, monkeypatch):
@@ -157,7 +227,6 @@ def test_save_is_atomic_and_leaves_no_temp_file(paths, monkeypatch):
     manager.save_settings()
     monkeypatch.undo()
 
-    import os
     assert not os.path.exists(paths[0] + ".tmp")
     with open(paths[0], encoding="utf-8") as f:
         assert json.load(f)["dwell_time"] == 0.6

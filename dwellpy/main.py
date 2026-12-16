@@ -1,45 +1,20 @@
 #!/usr/bin/env python3
 """Main application entry point for Dwellpy."""
 
-import os
 import sys
 
-from PyQt6.QtCore import QLockFile
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication
 
 from . import __version__
 from .bootstrap import create_linux_desktop_file, setup_signal_handlers
 from .config.constants import APP_NAME
 from .managers.lifecycle import ApplicationLifecycle, ComponentInitializer
-from .utils.helpers import get_user_data_directory
 from .utils.logging_config import (
     setup_logging,
     get_logger,
     log_application_start
 )
 from .utils.platform import ensure_windows_dpi_awareness
-
-
-def acquire_single_instance_lock(lock_path=None):
-    """
-    Try to become the only running Dwellpy.
-
-    Two instances would both click on every dwell. Returns the held
-    QLockFile (keep a reference for the life of the process), or None if
-    another instance already holds it.
-    """
-    if lock_path is None:
-        directory = get_user_data_directory()
-        os.makedirs(directory, exist_ok=True)
-        lock_path = os.path.join(directory, "dwellpy.lock")
-
-    lock = QLockFile(lock_path)
-    # Never treat a lock as stale by age; Qt still reclaims it if the
-    # process that created it is no longer running.
-    lock.setStaleLockTime(0)
-    if lock.tryLock(0):
-        return lock
-    return None
 
 
 def install_exception_hook(logger, get_ui):
@@ -89,13 +64,6 @@ class DwellpyApplication:
         self.app = QApplication(sys.argv)
         self.app.setApplicationName(APP_NAME)
         self.app.setApplicationVersion(__version__)
-
-        # Refuse to run twice: two instances would both click on every dwell
-        self.instance_lock = acquire_single_instance_lock()
-        if self.instance_lock is None:
-            self.logger.warning("Another Dwellpy instance is already running; exiting")
-            QMessageBox.information(None, APP_NAME, "Dwellpy is already running.")
-            sys.exit(0)
 
         # From here on, an unexpected error is logged rather than fatal
         self.ui = None

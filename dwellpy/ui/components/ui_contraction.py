@@ -386,6 +386,7 @@ class UIContractionManager:
 
         # Use the shared rebuild layout method
         self._rebuild_layout(direction)
+        self.ui_manager.guard_button_under_cursor()
 
         # Update scroll widget position if active
         if (self.ui_manager.is_active and self.ui_manager.settings_manager and

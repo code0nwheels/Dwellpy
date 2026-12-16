@@ -371,12 +371,14 @@ After changing settings:
 4. Adjust as needed
 
 ### Backup Your Configuration
-Your settings are saved automatically to `dwell_settings.json` in your user data folder, so they survive updates and reinstalls:
+Your settings are saved automatically to `dwell_settings.json` in the same folder as the program, so each installed copy of Dwellpy keeps its own settings. Copy that file to back them up.
+
+If Dwellpy is not allowed to write to its own folder, it saves the file in your user data folder instead:
 
 - **Windows**: `%APPDATA%\Dwellpy\`
 - **macOS**: `~/Library/Application Support/Dwellpy/`
 - **Linux**: `~/.local/share/Dwellpy/`
 
-Settings from versions that kept the file next to the program are copied over automatically the first time you run a newer version. If the file is ever damaged, Dwellpy keeps it as `dwell_settings.json.corrupt` and starts with defaults.
+If the file is ever damaged, Dwellpy keeps it as `dwell_settings.json.corrupt` and starts with defaults.
 
 **Future Enhancement**: Multiple user profiles for different activities (reading vs. productivity) would be a useful addition.

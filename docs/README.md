@@ -104,7 +104,7 @@ The test suite runs Qt offscreen, so it needs no display and never clicks anythi
 dwellpy/
 ├── dwellpy/              # Main application package
 │   ├── __main__.py       # `python -m dwellpy`
-│   ├── main.py           # Startup: logging, single-instance lock, crash handler
+│   ├── main.py           # Startup: logging, crash handler
 │   ├── bootstrap/        # Platform setup (Linux desktop file, signal handling)
 │   ├── config/
 │   │   ├── constants.py         # Constants, colours, default settings

@@ -3,6 +3,7 @@
 import sys
 import time
 
+from ...config.constants import MENU_OFF_MIN_DWELL
 from ...utils.coordinate_manager import get_cursor_position
 
 
@@ -66,7 +67,16 @@ class WidgetCoordinationMixin:
                 self.menu_widget.update_position(cursor_pos, y_offset=20)
             
             # Check for hover on menu widget and update state
+            previous_hover = self.menu_hover
             self.menu_hover = self.menu_widget.check_hover(cursor_pos)
+            if (self.menu_hover != previous_hover
+                    and self.menu_hover not in (None, 'hamburger', 'expanded')):
+                # The dwell tolerates slow movement, so it may have been running
+                # since before the menu opened. Only time spent on this item counts.
+                self.dwell_detector.restart(
+                    hold=MENU_OFF_MIN_DWELL if self.menu_hover == 'OFF' else 0.0)
+            elif previous_hover == 'OFF' and self.menu_hover != 'OFF':
+                self.dwell_detector.restart()  # drop OFF's longer hold
 
     def _update_coordinated_widget_positions(self, cursor_pos):
         """Update both widgets with coordinated positioning and off-screen stacking detection."""
@@ -298,6 +308,8 @@ class WidgetCoordinationMixin:
 
     def update_movement_detection(self, cursor_pos):
         """Update movement detection and control widget visibility."""
+        self._update_expansion_guard(cursor_pos)
+
         # Update movement detector and get current movement state
         movement_state = self.cursor_movement_detector.update_position(cursor_pos)
         
@@ -329,6 +341,8 @@ class WidgetCoordinationMixin:
                 self.menu_widget.hide()
                 
             # Reset any active hover states
+            if self.menu_hover == 'OFF':
+                self.dwell_detector.restart()  # drop OFF's longer hold
             self.scroll_hover = None
             self.scroll_dwell_start_time = None
             self.scroll_dwell_triggered = False

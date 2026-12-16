@@ -12,8 +12,8 @@ from dwellpy.ui.dialogs.settings_dialog import SettingsDialog
 def manager(tmp_path):
     return SettingsManager(
         DwellDetector(),
-        settings_file=str(tmp_path / "user" / "dwell_settings.json"),
-        legacy_settings_file=str(tmp_path / "app" / "dwell_settings.json"),
+        settings_file=str(tmp_path / "app" / "dwell_settings.json"),
+        fallback_settings_file=str(tmp_path / "user" / "dwell_settings.json"),
     )
 
 

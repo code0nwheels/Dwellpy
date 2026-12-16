@@ -67,24 +67,26 @@ def get_user_data_directory() -> str:
 
 def get_settings_file_path(filename: str = "dwell_settings.json") -> str:
     """
-    Get the full path to a settings file in the per-user data directory.
-    
-    Args:
-        filename: Name of the settings file
-        
-    Returns:
-        str: Full path to the settings file
+    Where the settings file lives: next to the application, so every
+    installed copy keeps its own settings (a test build beside the one in
+    daily use does not share or overwrite them).
+
+    DWELLPY_DATA_DIR, if set, relocates it (tests, scratch runs).
+    """
+    override = os.environ.get("DWELLPY_DATA_DIR")
+    if override:
+        return os.path.join(override, filename)
+    return os.path.join(get_application_directory(), filename)
+
+
+def get_fallback_settings_file_path(filename: str = "dwell_settings.json") -> str:
+    """
+    Settings file in the per-user data directory.
+
+    Used only when the application directory cannot be written to, and to
+    pick up settings saved there by the versions that used it.
     """
     return os.path.join(get_user_data_directory(), filename)
-
-
-def get_legacy_settings_file_path(filename: str = "dwell_settings.json") -> str:
-    """
-    Where older versions kept the settings file: next to the application.
-
-    Only read from, to carry existing settings over to the per-user directory.
-    """
-    return os.path.join(get_application_directory(), filename)
 
 
 def calculate_opacity_from_transparency(transparency_percent: int) -> float:
