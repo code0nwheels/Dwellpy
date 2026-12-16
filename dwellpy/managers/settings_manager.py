@@ -142,7 +142,12 @@ class SettingsManager:
             'widget_appearance_delay': self.update_widget_appearance_delay,
             'widget_unlock_threshold': self.update_widget_unlock_threshold,
             'menu_item_size': self.update_menu_item_size,
+            'theme': self.update_theme,
         }
+        for burn_in_key in ('burnin_orbit_enabled', 'burnin_orbit_px', 'burnin_orbit_secs',
+                            'burnin_dim_enabled', 'burnin_dim_after_secs', 'burnin_dim_opacity',
+                            'burnin_drift_enabled'):
+            apply_map[burn_in_key] = self.update_burn_in
         
         # Click colours need no apply step: the feedback widget reads the
         # 'click_color_*' settings each time it draws.
@@ -291,6 +296,18 @@ class SettingsManager:
         self.logger.info("Settings dialog opened")
     
     
+    def update_theme(self, name: str) -> None:
+        """Switch the colour theme ('dark' or 'oled') immediately."""
+        self.settings['theme'] = name
+        if self.ui_manager:
+            self.ui_manager.update_theme(name)
+        self.logger.info(f"Theme: {name}")
+
+    def update_burn_in(self, _value: Any = None) -> None:
+        """Re-read the burn-in protection settings (orbit, dim, drift)."""
+        if self.ui_manager and getattr(self.ui_manager, 'burn_in', None):
+            self.ui_manager.burn_in.apply_settings()
+
     def update_move_limit(self, value: int) -> None:
         """
         Update move limit setting and apply immediately.

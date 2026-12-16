@@ -13,6 +13,7 @@ from .settings.tabs.dwell_movement_tab import DwellMovementTab
 from .settings.tabs.general_tab import GeneralTab
 from .settings.tabs.visual_feedback_tab import VisualFeedbackTab
 from .settings.tabs.widgets_tab import WidgetsTab
+from .settings.tabs.oled_tab import OledTab
 
 
 class SettingsDialog(QDialog):
@@ -37,6 +38,7 @@ class SettingsDialog(QDialog):
         self.visual_tab = VisualFeedbackTab(self)
         self.widgets_tab = WidgetsTab(self)
         self.general_tab = GeneralTab(self)
+        self.oled_tab = OledTab(self)
         
         # Setup UI
         self.setup_ui()
@@ -261,11 +263,16 @@ class SettingsDialog(QDialog):
         # Widgets Tab (combines scroll and menu settings)
         widgets_tab = self.widgets_tab.create_tab()
         self.tab_widget.addTab(widgets_tab, "Widgets")
+
+        # Theme and OLED burn-in protection
+        oled_tab = self.oled_tab.create_tab()
+        self.tab_widget.addTab(oled_tab, "OLED")
         
         # Add tooltips to tabs for better user experience
         self.tab_widget.setTabToolTip(0, "Core dwell clicking settings, startup behavior, and UI behavior")
         self.tab_widget.setTabToolTip(1, "Visual appearance and feedback settings")
         self.tab_widget.setTabToolTip(2, "Widget configuration - scroll and menu widgets")
+        self.tab_widget.setTabToolTip(3, "Theme and OLED burn-in protection")
     
     def create_bottom_section(self, main_layout):
         """Create the bottom section with OK button."""
