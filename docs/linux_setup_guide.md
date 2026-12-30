@@ -71,7 +71,7 @@ To uninstall Dwellpy if you installed it using the `.deb` package:
 
 ## Method 2: Automated Install Script (Recommended for Other Distributions or Script-Based Setup)
 
-For other Linux distributions, or if you prefer a script-based setup that handles dependencies and creates a desktop entry, you can use our automated install script. This script installs Dwellpy using pip and sets up the environment.
+For other Linux distributions, or if you prefer a script-based setup that handles dependencies and creates a desktop entry, you can use our automated install script. This script installs Dwellpy and its dependencies in their own virtual environment.
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-install.sh | bash
@@ -79,8 +79,8 @@ curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linu
 
 This script will:
 - Detect your Linux distribution.
-- Install Python 3 and pip if needed.
-- Install Dwellpy and its dependencies using pip.
+- Install the system packages Dwellpy needs, if they are missing (it asks for your password for this).
+- Install Dwellpy and its Python dependencies in `~/.local/dwellpy`.
 - Create a launcher script (usually in `~/.local/bin/dwellpy`).
 - Attempt to add the launcher to your PATH.
 - Create a desktop menu entry (Dwellpy should appear in your Applications menu).
@@ -266,7 +266,7 @@ EOF
 ## Updating Dwellpy
 
 ### If installed with automated script:
-Re-run the install script to get the latest version:
+Re-run the install script to get the latest version. Your settings are kept, and if the update fails your current version stays in place:
 ```bash
 curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-install.sh | bash
 ```
@@ -297,7 +297,7 @@ This will safely remove:
 ### Manual uninstall (if needed):
 ```bash
 # Stop running processes
-pkill -f "python3 -m dwellpy.main"
+pkill -f "python3 -m dwellpy"
 
 # Remove auto-start
 rm -f ~/.config/autostart/dwellpy.desktop

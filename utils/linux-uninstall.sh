@@ -1,7 +1,7 @@
 #!/bin/bash
 # Dwellpy Linux Uninstall Script - Updated Version
 # Removes Dwellpy installation and auto-start configuration
-# Usage: curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/linux-uninstall.sh | bash
+# Usage: curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-uninstall.sh | bash
 
 set -e  # Exit on any error
 
@@ -27,6 +27,18 @@ log_warning() {
 
 log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Ask a yes/no question; the answer is left in REPLY (empty means the default).
+# With "curl ... | bash" stdin is the script itself, so read from the terminal.
+ask() {
+    REPLY=""
+    if { : < /dev/tty; } 2>/dev/null; then
+        read -p "$1" -n 1 -r < /dev/tty || true
+        echo
+    else
+        log_info "$1 - no terminal to ask on, using the default"
+    fi
 }
 
 # Check what's installed
@@ -60,7 +72,7 @@ check_installation() {
     fi
     
     # Check if Dwellpy is currently running
-    if pgrep -f "python3 -m dwellpy.main" >/dev/null 2>&1; then
+    if pgrep -f "python3 -m dwellpy" >/dev/null 2>&1; then
         FOUND_FILES+=("Running Dwellpy process")
     fi
     
@@ -82,15 +94,15 @@ stop_dwellpy() {
     log_info "Stopping Dwellpy processes..."
     
     # Check if Dwellpy is running
-    if pgrep -f "python3 -m dwellpy.main" >/dev/null 2>&1; then
+    if pgrep -f "python3 -m dwellpy" >/dev/null 2>&1; then
         log_info "Found running Dwellpy process, stopping it..."
-        pkill -f "python3 -m dwellpy.main" || true
+        pkill -f "python3 -m dwellpy" || true
         sleep 2
         
         # Force kill if still running
-        if pgrep -f "python3 -m dwellpy.main" >/dev/null 2>&1; then
+        if pgrep -f "python3 -m dwellpy" >/dev/null 2>&1; then
             log_warning "Force stopping Dwellpy..."
-            pkill -9 -f "python3 -m dwellpy.main" || true
+            pkill -9 -f "python3 -m dwellpy" || true
         fi
         
         log_success "Dwellpy processes stopped"
@@ -159,8 +171,7 @@ check_path_modification() {
         echo "Note: This PATH modification may be used by other applications"
         echo "Only remove it if you're sure no other programs need ~/.local/bin"
         echo
-        read -p "Remove this line from ~/.bashrc? (y/N): " -n 1 -r
-        echo
+        ask "Remove this line from ~/.bashrc? (y/N): "
         if [[ $REPLY =~ ^[Yy]$ ]]; then
             # Create backup
             cp ~/.bashrc ~/.bashrc.dwellpy-backup
@@ -228,7 +239,7 @@ show_completion_info() {
     log_info "• System Python packages"
     echo
     log_info "If you want to reinstall Dwellpy later:"
-    log_info "  curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/install.sh | bash"
+    log_info "  curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-install.sh | bash"
     echo
     log_info "You may need to restart your terminal for PATH changes to take effect"
     echo
@@ -246,8 +257,7 @@ main() {
     echo "⚠️  This will completely remove Dwellpy from your system"
     echo "Including auto-start configuration, launcher, and source code"
     echo
-    read -p "Do you want to uninstall Dwellpy? (y/N): " -n 1 -r
-    echo
+    ask "Do you want to uninstall Dwellpy? (y/N): "
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
         log_info "Uninstall cancelled"
         exit 0

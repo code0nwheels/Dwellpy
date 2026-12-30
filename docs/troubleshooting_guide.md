@@ -63,12 +63,12 @@ This guide helps you diagnose and fix common issues with Dwellpy.
    ```
 3. **Alternative**: Try the automated installer:
    ```
-   curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/linux-install.sh | bash
+   curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-install.sh | bash
    ```
 
 *If you need to completely remove and reinstall:*
 ```
-curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/linux-uninstall.sh | bash
+curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-uninstall.sh | bash
 ```
 
 ### "pip is not recognized" (Windows)

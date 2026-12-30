@@ -1,7 +1,7 @@
 #!/bin/bash
 # Enhanced Dwellpy Linux Install Script with Optional GUI Auto-Launch
 # Downloads source code and installs Dwellpy with user choice for auto-start
-# Usage: curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/linux-install.sh | bash
+# Usage: curl -sSL https://raw.githubusercontent.com/code0nwheels/dwellpy/main/utils/linux-install.sh | bash
 
 set -e  # Exit on any error
 
@@ -27,6 +27,18 @@ log_warning() {
 
 log_error() {
     echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Ask a yes/no question; the answer is left in REPLY (empty means the default).
+# With "curl ... | bash" stdin is the script itself, so read from the terminal.
+ask() {
+    REPLY=""
+    if { : < /dev/tty; } 2>/dev/null; then
+        read -p "$1" -n 1 -r < /dev/tty || true
+        echo
+    else
+        log_info "$1 - no terminal to ask on, using the default"
+    fi
 }
 
 # Check if running as root
@@ -77,100 +89,167 @@ command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
-# Install packages based on distro
-install_python() {
-    log_info "Installing Python and dependencies..."
-    
-    case $DISTRO in
-        ubuntu|debian|pop|mint)
-            sudo apt update
-            sudo apt install -y python3 python3-pip python3-venv git curl
+# Work out which package manager to use, also for derivatives (ID_LIKE)
+detect_package_manager() {
+    PACKAGE_MANAGER=""
+    local id
+    for id in $DISTRO $ID_LIKE; do
+        case $id in
+            ubuntu|debian|pop|linuxmint) PACKAGE_MANAGER="apt" ;;
+            fedora) PACKAGE_MANAGER="dnf" ;;
+            centos|rhel|rocky|almalinux) PACKAGE_MANAGER="yum" ;;
+            arch|manjaro) PACKAGE_MANAGER="pacman" ;;
+            opensuse*|suse|sled|sles) PACKAGE_MANAGER="zypper" ;;
+            *) continue ;;
+        esac
+        return 0
+    done
+}
+
+# System packages Dwellpy needs. Besides Python and git these are:
+# - a C compiler and headers: pynput needs evdev, which pip builds from source
+# - the X11 libraries Qt loads at startup, which PyQt6 does not bundle
+# - xset, which the launcher uses to wait for the display
+required_packages() {
+    case $PACKAGE_MANAGER in
+        apt)
+            echo python3 python3-venv python3-dev gcc git x11-xserver-utils \
+                libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
+                libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
             ;;
-        fedora)
-            sudo dnf install -y python3 python3-pip git curl
+        dnf|yum)
+            echo python3 python3-devel gcc kernel-headers git /usr/bin/xset \
+                libglvnd-egl libglvnd-glx libxkbcommon-x11 xcb-util-cursor \
+                xcb-util-wm xcb-util-keysyms
             ;;
-        centos|rhel|rocky|almalinux)
-            sudo yum install -y python3 python3-pip git curl
+        pacman)
+            echo python gcc linux-api-headers git xorg-xset \
+                libglvnd libxkbcommon-x11 xcb-util-cursor \
+                xcb-util-wm xcb-util-keysyms
             ;;
-        arch|manjaro)
-            sudo pacman -S --noconfirm python git curl
+        zypper)
+            echo python3 python3-devel gcc linux-glibc-devel git xset \
+                Mesa-libEGL1 Mesa-libGL1 libxkbcommon-x11-0 libxcb-cursor0 \
+                libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
             ;;
-        opensuse*|sled|sles)
-            sudo zypper install -y python3 python3-pip git curl
+    esac
+}
+
+package_installed() {
+    case $PACKAGE_MANAGER in
+        apt) dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "ok installed" ;;
+        dnf|yum|zypper) rpm -q --whatprovides "$1" >/dev/null 2>&1 ;;
+        pacman) pacman -T "$1" >/dev/null 2>&1 ;;
+    esac
+}
+
+# Install the system packages that are missing
+install_system_packages() {
+    detect_package_manager
+    if [ -z "$PACKAGE_MANAGER" ]; then
+        log_error "Unsupported distribution: $DISTRO"
+        log_info "See 'Manual Installation' in docs/linux_setup_guide.md"
+        exit 1
+    fi
+
+    local missing=() package
+    for package in $(required_packages); do
+        package_installed "$package" || missing+=("$package")
+    done
+    if [ ${#missing[@]} -eq 0 ]; then
+        log_success "All required system packages are installed"
+        return 0
+    fi
+
+    log_info "Installing system packages: ${missing[*]}"
+    case $PACKAGE_MANAGER in
+        apt)
+            # An unrelated broken repository should not stop the installation
+            sudo apt-get update || log_warning "Could not refresh the package lists"
+            sudo apt-get install -y "${missing[@]}"
             ;;
-        *)
-            log_error "Unsupported distribution: $DISTRO"
-            log_info "Please install Python 3, pip, and git manually"
-            exit 1
-            ;;
+        dnf) sudo dnf install -y "${missing[@]}" ;;
+        yum) sudo yum install -y "${missing[@]}" ;;
+        pacman) sudo pacman -S --noconfirm "${missing[@]}" ;;
+        zypper) sudo zypper --non-interactive install "${missing[@]}" ;;
     esac
 }
 
 # Check Python installation
 check_python() {
     log_info "Checking Python installation..."
-    
-    if command_exists python3; then
-        PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
+
+    PYTHON_VERSION=$(python3 --version 2>&1 | cut -d' ' -f2)
+    if python3 -c "import sys; sys.exit(sys.version_info < (3, 9))"; then
         log_success "Python $PYTHON_VERSION found"
-        
-        # Check if version is 3.8+
-        if python3 -c "import sys; exit(0 if sys.version_info >= (3, 8) else 1)" 2>/dev/null; then
-            log_success "Python version is compatible"
-        else
-            log_warning "Python version is older than 3.8, but we'll try anyway"
-        fi
     else
-        log_warning "Python 3 not found, installing..."
-        install_python
+        log_error "Dwellpy needs Python 3.9 or newer, found $PYTHON_VERSION"
+        exit 1
     fi
 }
 
-# Install Dwellpy from source
+# Put the previous version back if the installation did not finish
+restore_previous() {
+    if [ -d "$PREVIOUS_DIR" ]; then
+        rm -rf "$INSTALL_DIR"
+        mv "$PREVIOUS_DIR" "$INSTALL_DIR"
+        log_warning "Installation failed - your previous version was kept"
+    fi
+}
+
+# Install Dwellpy from source, with its dependencies in a virtual environment
 install_dwellpy() {
     log_info "Installing Dwellpy from source..."
-    
-    # Install git if not present
-    if ! command_exists git; then
-        log_info "Installing git..."
-        case $DISTRO in
-            ubuntu|debian|pop|mint)
-                sudo apt install -y git
-                ;;
-            fedora)
-                sudo dnf install -y git
-                ;;
-            centos|rhel|rocky|almalinux)
-                sudo yum install -y git
-                ;;
-            arch|manjaro)
-                sudo pacman -S --noconfirm git
-                ;;
-            opensuse*|sled|sles)
-                sudo zypper install -y git
-                ;;
-        esac
-    fi
-    
-    # Create install directory
+
     INSTALL_DIR="$HOME/.local/dwellpy"
+    PREVIOUS_DIR="$INSTALL_DIR.previous"
+    VENV_PYTHON="$INSTALL_DIR/.venv/bin/python3"
     log_info "Installing to: $INSTALL_DIR"
-    
-    # Remove existing installation
-    if [ -d "$INSTALL_DIR" ]; then
-        log_info "Removing existing installation..."
+
+    # Keep the existing installation until the new one works. A leftover
+    # PREVIOUS_DIR is the last working version of an interrupted update.
+    trap restore_previous EXIT
+    if [ -d "$PREVIOUS_DIR" ]; then
         rm -rf "$INSTALL_DIR"
+    elif [ -d "$INSTALL_DIR" ]; then
+        mv "$INSTALL_DIR" "$PREVIOUS_DIR"
     fi
-    
+
     # Clone repository
     log_info "Downloading Dwellpy source..."
-    if git clone https://github.com/code0nwheels/dwellpy.git "$INSTALL_DIR"; then
+    if git clone --depth 1 https://github.com/code0nwheels/dwellpy.git "$INSTALL_DIR"; then
         log_success "Source code downloaded"
     else
         log_error "Failed to download source code"
         exit 1
     fi
-    
+
+    # Many distributions do not allow pip to install outside a virtual
+    # environment. The editable install keeps the settings next to the source.
+    log_info "Installing Dwellpy's dependencies (this can take a few minutes)..."
+    if python3 -m venv "$INSTALL_DIR/.venv" \
+        && "$VENV_PYTHON" -m pip install --quiet --upgrade pip \
+        && "$VENV_PYTHON" -m pip install --quiet -e "$INSTALL_DIR"; then
+        log_success "Dependencies installed"
+    else
+        log_error "Failed to install Dwellpy's dependencies"
+        exit 1
+    fi
+
+    # The settings live next to the application: carry them over
+    if [ -f "$PREVIOUS_DIR/dwellpy/dwell_settings.json" ]; then
+        cp -p "$PREVIOUS_DIR/dwellpy/dwell_settings.json" "$INSTALL_DIR/dwellpy/"
+        log_success "Your settings were kept"
+    fi
+}
+
+# The new version works: drop the previous one
+finish_install() {
+    trap - EXIT
+    rm -rf "$PREVIOUS_DIR"
+}
+
+create_launcher() {
     # Create enhanced launcher script
     mkdir -p ~/.local/bin
     cat > ~/.local/bin/dwellpy << 'EOF'
@@ -275,7 +354,7 @@ main() {
     
     # Run dwellpy with error logging
     log_msg "Starting Dwellpy application..."
-    python3 -m dwellpy.main "$@" 2>&1 | while IFS= read -r line; do
+    "$DWELLPY_DIR/.venv/bin/python3" -m dwellpy.main "$@" 2>&1 | while IFS= read -r line; do
         log_msg "APP: $line"
     done
     
@@ -321,7 +400,6 @@ Terminal=false
 NoDisplay=false
 Hidden=false
 X-GNOME-Autostart-enabled=true
-AutostartCondition=GNOME3 unless-session gnome
 StartupNotify=false
 Categories=Accessibility;Utility;
 Keywords=accessibility;dwell;click;motor;disability;
@@ -338,8 +416,7 @@ prompt_autostart() {
     log_info "Dwellpy can automatically start when you log in to your desktop."
     log_info "This is recommended for accessibility tools so they're always available."
     echo
-    read -p "Would you like Dwellpy to start automatically when you log in? (Y/n): " -n 1 -r
-    echo
+    ask "Would you like Dwellpy to start automatically when you log in? (Y/n): "
     
     # Default to yes if user just presses enter or types 'y'
     if [[ $REPLY =~ ^[Nn]$ ]]; then
@@ -402,8 +479,7 @@ check_display_server() {
         log_info "3. Select 'Ubuntu on Xorg' or similar X11 session"
         log_info "4. Log back in"
         echo
-        read -p "Continue installation anyway? (y/N): " -n 1 -r
-        echo
+        ask "Continue installation anyway? (y/N): "
         if [[ ! $REPLY =~ ^[Yy]$ ]]; then
             log_info "Installation cancelled"
             exit 0
@@ -416,24 +492,21 @@ check_display_server() {
 # Test Dwellpy installation
 test_dwellpy() {
     log_info "Testing Dwellpy installation..."
-    
-    # Test the launcher script
-    if [ -x ~/.local/bin/dwellpy ]; then
-        log_success "Dwellpy launcher is executable"
+
+    # Load everything the application loads and start Qt, on the real display
+    # if there is one. pynput cannot be imported without a display.
+    local check="import dwellpy.main; from PyQt6.QtWidgets import QApplication; QApplication([])"
+    local environment=()
+    if [ -z "$DISPLAY" ]; then
+        environment=(QT_QPA_PLATFORM=offscreen PYNPUT_BACKEND=dummy)
+    fi
+
+    if env "${environment[@]}" "$VENV_PYTHON" -c "$check"; then
+        log_success "Dwellpy loads correctly"
     else
-        log_error "Dwellpy launcher is not executable"
+        log_error "Dwellpy was installed but cannot start (see the error above)"
         return 1
     fi
-    
-    # Try to import dwellpy from the installed location
-    if cd "$HOME/.local/dwellpy" && python3 -c "import dwellpy" 2>/dev/null; then
-        log_success "Dwellpy Python module loads correctly"
-    else
-        log_error "Failed to import Dwellpy module"
-        return 1
-    fi
-    
-    log_info "Installation test completed"
 }
 
 # Provide troubleshooting information
@@ -484,9 +557,12 @@ main() {
     detect_distro
     detect_desktop_environment
     check_display_server
+    install_system_packages
     check_python
     install_dwellpy
     test_dwellpy
+    create_launcher
+    finish_install
     create_desktop_entry          # Always create menu entry
     
     # Prompt for auto-start and create if desired
